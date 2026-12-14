@@ -64,7 +64,9 @@ jobs:
         run: |
           if [[ -f diagnostics/gradle-build.log ]]; then
             echo '### Gradle failure summary' >> "$GITHUB_STEP_SUMMARY"
-            SUMMARY=$(grep -E '^(FAILURE:|\* What went wrong:|\* Try:|\* Exception is:|> (Could not|Unable to|Could not resolve|Could not find)|Caused by:|Received status code|Could not GET|Could not HEAD|Execution failed for task|BUILD FAILED)' diagnostics/gradle-build.log | tail -n 18 || true)
+            COMPILER_ERRORS=$(grep -E -A 3 '(^|/)src/main/java/[^:]+\.java:[0-9]+: (error|warning):|^[[:space:]]*(symbol:|location:|required:|found:|reason:|where:)' diagnostics/gradle-build.log | head -n 24 || true)
+            BUILD_FAILURE=$(grep -E '^(FAILURE:|\* What went wrong:|\* Try:|\* Exception is:|> (Could not|Unable to|Could not resolve|Could not find)|Caused by:|Received status code|Could not GET|Could not HEAD|Execution failed for task|BUILD FAILED)' diagnostics/gradle-build.log | tail -n 14 || true)
+            SUMMARY=$(printf '%s\n%s\n' "$COMPILER_ERRORS" "$BUILD_FAILURE" | sed '/^$/d' | head -n 28)
             if [[ -z "$SUMMARY" ]]; then
               SUMMARY=$(tail -n 12 diagnostics/gradle-build.log)
             fi
