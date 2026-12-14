@@ -2,10 +2,14 @@ package com.bt.home;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.WallpaperManager;
-import android.content.ActivityNotFoundException;
+import android.appwidget.AppWidgetHost;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -18,6 +22,7 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -32,6 +37,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -41,6 +47,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -57,8 +65,12 @@ import java.net.URLEncoder;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -72,11 +84,30 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final String BATTERY_CHANNEL_ID = "bt-care-battery";
     private static final int REQUEST_POST_NOTIFICATIONS = 4102;
+    private static final int APP_WIDGET_HOST_ID = 0x425448;
+    private static final int REQUEST_PICK_HOME_WIDGET = 4201;
+    private static final int REQUEST_CONFIGURE_HOME_WIDGET = 4202;
     private static final String PREFS_NAME = "bt-home-native";
+    private static final String HOME_WIDGET_IDS_KEY = "homeWidgetIds";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService weatherExecutor = Executors.newSingleThreadExecutor();
     private WebView webView;
+    private FrameLayout widgetOverlay;
+    private ScrollView widgetScrollView;
+    private LinearLayout nativeWidgetStack;
+    private AppWidgetHost appWidgetHost;
+    private AppWidgetManager appWidgetManager;
+    private final Map<Integer, AppWidgetHostView> homeWidgetViews = new HashMap<>();
+    private float homeWidgetLeft;
+    private float homeWidgetTop;
+    private float homeWidgetWidth;
+    private float homeWidgetHeight;
+    private float homeWidgetPixelRatio = 1f;
+    private boolean homeWidgetBoundsKnown;
+    private boolean homeWidgetsVisible = true;
+    private boolean widgetHostListening;
+    private int pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private boolean pageReady;
     private boolean batteryReceiverRegistered;
     private boolean packageReceiverRegistered;
@@ -96,9 +127,13 @@ public final class MainActivity extends Activity {
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (webView == null || !pageReady) return;
-            mainHandler.postDelayed(() -> webView.evaluateJavascript(
-                    "window.btRefreshApps && window.btRefreshApps()", null), 350);
+            mainHandler.postDelayed(() -> {
+                refreshHomeWidgetViews();
+                if (webView != null && pageReady) {
+                    webView.evaluateJavascript("window.btRefreshApps && window.btRefreshApps()", null);
+                    sendHomeWidgetsToPage();
+                }
+            }, 350);
         }
     };
 
@@ -115,6 +150,8 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         configureSystemBars();
         createBatteryNotificationChannel();
+        appWidgetManager = AppWidgetManager.getInstance(this);
+        appWidgetHost = new AppWidgetHost(this, APP_WIDGET_HOST_ID);
         createWebView();
     }
 
@@ -183,6 +220,28 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFFF6F5EF);
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        widgetOverlay = new FrameLayout(this);
+        widgetOverlay.setClipChildren(false);
+        widgetOverlay.setClipToPadding(false);
+        root.addView(widgetOverlay, new FrameLayout.LayoutParams(-1, -1));
+        widgetScrollView = new ScrollView(this);
+        widgetScrollView.setFillViewport(false);
+        widgetScrollView.setClipToPadding(true);
+        widgetScrollView.setVerticalScrollBarEnabled(false);
+        widgetScrollView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        GradientDrawable widgetClip = new GradientDrawable();
+        widgetClip.setColor(0x00000000);
+        widgetClip.setCornerRadius(dpToPixels(14));
+        widgetScrollView.setBackground(widgetClip);
+        widgetScrollView.setClipToOutline(true);
+        widgetScrollView.setVisibility(View.GONE);
+        nativeWidgetStack = new LinearLayout(this);
+        nativeWidgetStack.setOrientation(LinearLayout.VERTICAL);
+        nativeWidgetStack.setClipChildren(false);
+        nativeWidgetStack.setClipToPadding(false);
+        widgetScrollView.addView(nativeWidgetStack,
+                new FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        widgetOverlay.addView(widgetScrollView, new FrameLayout.LayoutParams(0, 0));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -201,9 +260,340 @@ public final class MainActivity extends Activity {
                 && "/android_asset/index.html".equals(uri.getPath());
     }
 
+    private List<Integer> readHomeWidgetIds() {
+        String encoded = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(HOME_WIDGET_IDS_KEY, "");
+        List<Integer> ids = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        if (encoded == null || encoded.trim().isEmpty()) return ids;
+        for (String value : encoded.split(",")) {
+            try {
+                int id = Integer.parseInt(value.trim());
+                if (id >= 0 && seen.add(id)) ids.add(id);
+            } catch (NumberFormatException ignored) {
+                // Ignore a malformed preference entry without losing valid widget IDs.
+            }
+        }
+        return ids;
+    }
+
+    private void writeHomeWidgetIds(List<Integer> ids) {
+        StringBuilder encoded = new StringBuilder();
+        Set<Integer> seen = new HashSet<>();
+        for (Integer id : ids) {
+            if (id == null || id < 0 || !seen.add(id)) continue;
+            if (encoded.length() > 0) encoded.append(',');
+            encoded.append(id);
+        }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(HOME_WIDGET_IDS_KEY, encoded.toString()).apply();
+    }
+
+    private String getHomeWidgetsJson() {
+        JSONArray result = new JSONArray();
+        if (appWidgetManager == null) return result.toString();
+        for (int widgetId : readHomeWidgetIds()) {
+            AppWidgetProviderInfo info;
+            try { info = appWidgetManager.getAppWidgetInfo(widgetId); }
+            catch (Exception ignored) { continue; }
+            if (info == null) continue;
+            try {
+                JSONObject widget = new JSONObject();
+                widget.put("id", widgetId);
+                widget.put("minHeight", Math.max(110, info.minHeight));
+                CharSequence label = info.loadLabel(getPackageManager());
+                widget.put("label", label == null ? "Home widget" : label.toString());
+                result.put(widget);
+            } catch (Exception ignored) {
+                // Skip a provider that cannot currently supply its metadata.
+            }
+        }
+        return result.toString();
+    }
+
+    private void sendHomeWidgetsToPage() {
+        if (webView == null || !pageReady) return;
+        String widgets = getHomeWidgetsJson();
+        webView.evaluateJavascript(
+                "window.btWidgetsChanged && window.btWidgetsChanged(" + widgets + ")", null);
+    }
+
+    private void startHomeWidgetListening() {
+        if (appWidgetHost == null || widgetHostListening) return;
+        try {
+            appWidgetHost.startListening();
+            widgetHostListening = true;
+            refreshHomeWidgetViews();
+        } catch (Exception ignored) {
+            widgetHostListening = false;
+        }
+    }
+
+    private void stopHomeWidgetListening() {
+        if (appWidgetHost == null || !widgetHostListening) return;
+        try { appWidgetHost.stopListening(); }
+        catch (Exception ignored) { }
+        widgetHostListening = false;
+    }
+
+    private void refreshHomeWidgetViews() {
+        if (appWidgetHost == null || appWidgetManager == null || nativeWidgetStack == null) return;
+        List<Integer> storedIds = readHomeWidgetIds();
+        Set<Integer> stored = new HashSet<>(storedIds);
+        for (Map.Entry<Integer, AppWidgetHostView> entry : new ArrayList<>(homeWidgetViews.entrySet())) {
+            if (!stored.contains(entry.getKey())) {
+                View view = entry.getValue();
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+                homeWidgetViews.remove(entry.getKey());
+            }
+        }
+
+        List<Integer> validIds = new ArrayList<>();
+        for (int widgetId : storedIds) {
+            AppWidgetProviderInfo info;
+            try { info = appWidgetManager.getAppWidgetInfo(widgetId); }
+            catch (Exception ignored) { info = null; }
+            if (info == null) {
+                AppWidgetHostView staleView = homeWidgetViews.remove(widgetId);
+                if (staleView != null && staleView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) staleView.getParent()).removeView(staleView);
+                }
+                try { appWidgetHost.deleteAppWidgetId(widgetId); } catch (Exception ignored) { }
+                continue;
+            }
+            validIds.add(widgetId);
+            AppWidgetHostView widgetView = homeWidgetViews.get(widgetId);
+            if (widgetView == null) {
+                try {
+                    widgetView = appWidgetHost.createView(this, widgetId, info);
+                    widgetView.setOnLongClickListener(view -> confirmRemoveHomeWidget(widgetId));
+                    homeWidgetViews.put(widgetId, widgetView);
+                    nativeWidgetStack.addView(widgetView);
+                } catch (Exception ignored) {
+                    // Keep the ID so Android can retry attaching the host view next time.
+                }
+            } else if (widgetView.getParent() != nativeWidgetStack) {
+                if (widgetView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) widgetView.getParent()).removeView(widgetView);
+                }
+                nativeWidgetStack.addView(widgetView);
+            }
+        }
+        if (!validIds.equals(storedIds)) writeHomeWidgetIds(validIds);
+        layoutHomeWidgetViews();
+    }
+
+    private boolean confirmRemoveHomeWidget(int widgetId) {
+        AppWidgetProviderInfo info = appWidgetManager == null ? null : appWidgetManager.getAppWidgetInfo(widgetId);
+        String label = "this widget";
+        if (info != null) {
+            try {
+                CharSequence providerLabel = info.loadLabel(getPackageManager());
+                if (providerLabel != null && providerLabel.length() > 0) label = providerLabel.toString();
+            } catch (Exception ignored) { }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Remove widget?")
+                .setMessage("Remove " + label + " from your BT Home screen?")
+                .setNegativeButton("Keep", null)
+                .setPositiveButton("Remove", (dialog, which) -> removeHomeWidget(widgetId))
+                .show();
+        return true;
+    }
+
+    private void removeHomeWidget(int widgetId) {
+        List<Integer> ids = readHomeWidgetIds();
+        ids.remove(Integer.valueOf(widgetId));
+        writeHomeWidgetIds(ids);
+        AppWidgetHostView view = homeWidgetViews.remove(widgetId);
+        if (view != null && view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        try { appWidgetHost.deleteAppWidgetId(widgetId); } catch (Exception ignored) { }
+        refreshHomeWidgetViews();
+        sendHomeWidgetsToPage();
+        Toast.makeText(this, "Widget removed", Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateHomeWidgetBounds(double left, double top, double width, double height, double pixelRatio) {
+        if (!Double.isFinite(left) || !Double.isFinite(top) || !Double.isFinite(width)
+                || !Double.isFinite(height) || !Double.isFinite(pixelRatio)) return;
+        homeWidgetLeft = (float) Math.max(0, left);
+        homeWidgetTop = (float) Math.max(0, top);
+        homeWidgetWidth = (float) Math.max(0, width);
+        homeWidgetHeight = (float) Math.max(0, height);
+        homeWidgetPixelRatio = (float) Math.max(0.5, Math.min(5.0, pixelRatio));
+        homeWidgetBoundsKnown = homeWidgetWidth > 0 && homeWidgetHeight > 0;
+        layoutHomeWidgetViews();
+    }
+
+    private int widgetHeightDp(AppWidgetProviderInfo info) {
+        return Math.max(110, info == null ? 140 : info.minHeight);
+    }
+
+    private int dpToPixels(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private void layoutHomeWidgetViews() {
+        if (widgetScrollView == null || nativeWidgetStack == null || widgetOverlay == null) return;
+        List<Integer> ids = readHomeWidgetIds();
+        for (int widgetId : ids) {
+            AppWidgetHostView widgetView = homeWidgetViews.get(widgetId);
+            if (widgetView == null) continue;
+            AppWidgetProviderInfo info = appWidgetManager == null ? null : appWidgetManager.getAppWidgetInfo(widgetId);
+            int heightDp = widgetHeightDp(info);
+            LinearLayout.LayoutParams widgetParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dpToPixels(heightDp));
+            widgetParams.bottomMargin = dpToPixels(8);
+            widgetView.setLayoutParams(widgetParams);
+            if (homeWidgetBoundsKnown && homeWidgetWidth > 0) {
+                int widthDp = Math.max(1, Math.round(homeWidgetWidth / homeWidgetPixelRatio));
+                try {
+                    widgetView.updateAppWidgetSize(new Bundle(), widthDp, heightDp, widthDp, heightDp);
+                } catch (Exception ignored) {
+                    // Older providers may ignore size options; their host view remains usable.
+                }
+            }
+        }
+        if (!homeWidgetBoundsKnown || homeWidgetViews.isEmpty()) {
+            widgetScrollView.setVisibility(View.GONE);
+            return;
+        }
+        int overlayWidth = widgetOverlay.getWidth();
+        int overlayHeight = widgetOverlay.getHeight();
+        int left = Math.round(homeWidgetLeft * homeWidgetPixelRatio);
+        int top = Math.round(homeWidgetTop * homeWidgetPixelRatio);
+        int width = Math.min(Math.round(homeWidgetWidth * homeWidgetPixelRatio), overlayWidth - left);
+        int height = Math.min(Math.round(homeWidgetHeight * homeWidgetPixelRatio), overlayHeight - top);
+        if (width <= 0 || height <= 0 || left < 0 || top < 0) {
+            widgetScrollView.setVisibility(View.GONE);
+            return;
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+        params.leftMargin = left;
+        params.topMargin = top;
+        widgetScrollView.setLayoutParams(params);
+        widgetScrollView.setVisibility(homeWidgetsVisible ? View.VISIBLE : View.GONE);
+    }
+
+    private void setHomeWidgetsVisible(boolean visible) {
+        homeWidgetsVisible = visible;
+        if (widgetScrollView != null) {
+            widgetScrollView.setVisibility(visible && homeWidgetBoundsKnown && !homeWidgetViews.isEmpty()
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void beginHomeWidgetPicker() {
+        if (appWidgetHost == null || appWidgetManager == null) {
+            Toast.makeText(this, "Android widgets are unavailable on this device.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            Toast.makeText(this, "Finish choosing the current widget first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            pendingWidgetId = appWidgetHost.allocateAppWidgetId();
+            Intent picker = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK);
+            picker.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId);
+            startActivityForResult(picker, REQUEST_PICK_HOME_WIDGET);
+        } catch (Exception exception) {
+            discardPendingHomeWidget(pendingWidgetId);
+            Toast.makeText(this, "The Android widget picker could not be opened.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleHomeWidgetPickerResult(int resultCode, Intent data) {
+        int allocatedId = pendingWidgetId;
+        int selectedId = data == null ? allocatedId
+                : data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, allocatedId);
+        if (resultCode != RESULT_OK || selectedId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            discardPendingHomeWidget(allocatedId);
+            if (selectedId != allocatedId && selectedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                try { appWidgetHost.deleteAppWidgetId(selectedId); } catch (Exception ignored) { }
+            }
+            Toast.makeText(this, "Widget selection cancelled", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (selectedId != allocatedId && allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            try { appWidgetHost.deleteAppWidgetId(allocatedId); } catch (Exception ignored) { }
+        }
+        pendingWidgetId = selectedId;
+        AppWidgetProviderInfo info = appWidgetManager.getAppWidgetInfo(selectedId);
+        if (info == null) {
+            discardPendingHomeWidget(selectedId);
+            Toast.makeText(this, "That widget is no longer available.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (info.configure == null) {
+            finishHomeWidgetSelection(selectedId);
+            return;
+        }
+        try {
+            Intent configure = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE);
+            configure.setComponent(info.configure);
+            configure.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, selectedId);
+            startActivityForResult(configure, REQUEST_CONFIGURE_HOME_WIDGET);
+        } catch (Exception exception) {
+            discardPendingHomeWidget(selectedId);
+            Toast.makeText(this, "This widget's setup screen could not be opened.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void finishHomeWidgetConfiguration(int resultCode, Intent data) {
+        int originalId = pendingWidgetId;
+        int widgetId = data == null ? originalId
+                : data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, originalId);
+        if (widgetId != originalId && originalId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            try { appWidgetHost.deleteAppWidgetId(originalId); } catch (Exception ignored) { }
+        }
+        if (resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finishHomeWidgetSelection(widgetId);
+        } else {
+            discardPendingHomeWidget(widgetId);
+            Toast.makeText(this, "Widget setup cancelled", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void finishHomeWidgetSelection(int widgetId) {
+        if (appWidgetManager == null || appWidgetManager.getAppWidgetInfo(widgetId) == null) {
+            discardPendingHomeWidget(widgetId);
+            Toast.makeText(this, "That widget is no longer available.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+        startHomeWidgetListening();
+        List<Integer> ids = readHomeWidgetIds();
+        if (!ids.contains(widgetId)) ids.add(widgetId);
+        writeHomeWidgetIds(ids);
+        refreshHomeWidgetViews();
+        sendHomeWidgetsToPage();
+        Toast.makeText(this, "Widget added to BT Home", Toast.LENGTH_SHORT).show();
+    }
+
+    private void discardPendingHomeWidget(int widgetId) {
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appWidgetHost != null) {
+            try { appWidgetHost.deleteAppWidgetId(widgetId); } catch (Exception ignored) { }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PICK_HOME_WIDGET) {
+            handleHomeWidgetPickerResult(resultCode, data);
+        } else if (requestCode == REQUEST_CONFIGURE_HOME_WIDGET) {
+            finishHomeWidgetConfiguration(resultCode, data);
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
+        startHomeWidgetListening();
         if (!batteryReceiverRegistered) {
             IntentFilter batteryFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -317,12 +707,14 @@ public final class MainActivity extends Activity {
             thermalListenerRegistered = false;
         }
         unregisterMediaListener();
+        stopHomeWidgetListening();
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
         weatherExecutor.shutdownNow();
+        stopHomeWidgetListening();
         if (webView != null) {
             webView.removeJavascriptInterface("BTBridge");
             webView.destroy();
@@ -595,7 +987,8 @@ public final class MainActivity extends Activity {
         List<ResolveInfo> apps = new ArrayList<>();
         for (ResolveInfo info : resolved) {
             if (info.activityInfo == null) continue;
-            if (getPackageName().equals(info.activityInfo.packageName)) continue;
+            if (getPackageName().equals(info.activityInfo.packageName)
+                    && !isBTCompanionActivity(info.activityInfo.name)) continue;
             apps.add(info);
         }
         Collator collator = Collator.getInstance(Locale.getDefault());
@@ -618,6 +1011,11 @@ public final class MainActivity extends Activity {
             }
         }
         return array.toString();
+    }
+
+    private boolean isBTCompanionActivity(String activityName) {
+        return BTPlayerActivity.class.getName().equals(activityName)
+                || BTDialerActivity.class.getName().equals(activityName);
     }
 
     private String launcherCategoryFor(int category) {
@@ -740,6 +1138,7 @@ public final class MainActivity extends Activity {
             }
             result.put("packageName", controller.getPackageName());
             result.put("isPlaying", state != null && state.getState() == PlaybackState.STATE_PLAYING);
+            result.put("position", state == null ? 0L : state.getPosition());
         } catch (Exception ignored) {
             try { result.put("allowed", hasNotificationListenerAccess()); } catch (JSONException ignoredAgain) { }
         }
@@ -756,6 +1155,11 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Start playback in a music app first.", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (getPackageName().equals(controller.getPackageName())) {
+            try { startActivity(new Intent(this, BTPlayerActivity.class)); }
+            catch (Exception ignored) { Toast.makeText(this, "Could not open BT Player.", Toast.LENGTH_SHORT).show(); }
+            return;
+        }
         Intent intent = getPackageManager().getLaunchIntentForPackage(controller.getPackageName());
         if (intent == null) {
             Toast.makeText(this, "The active player does not expose a launch screen.", Toast.LENGTH_SHORT).show();
@@ -770,26 +1174,18 @@ public final class MainActivity extends Activity {
     }
 
     private void launchMusicApp() {
-        Intent intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
         try {
-            // Launch the implicit intent directly; package-visibility filtering can make
-            // resolveActivity() return null even when Android can route the user to a player.
-            startActivity(intent);
-        } catch (ActivityNotFoundException ignored) {
-            Toast.makeText(this, "No compatible music app is installed.", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, BTPlayerActivity.class));
         } catch (Exception ignored) {
-            Toast.makeText(this, "Could not open a music app.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Could not open BT Player.", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void launchDialer() {
-        Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"));
         try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException ignored) {
-            Toast.makeText(this, "No phone app is available.", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, BTDialerActivity.class));
         } catch (Exception ignored) {
-            Toast.makeText(this, "Could not open the phone app.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Could not open BT Dialer.", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -944,6 +1340,22 @@ public final class MainActivity extends Activity {
     private final class LauncherBridge {
         @JavascriptInterface
         public String getApps() { return getLaunchableAppsJson(); }
+
+        @JavascriptInterface
+        public String getHomeWidgets() { return getHomeWidgetsJson(); }
+
+        @JavascriptInterface
+        public void addHomeWidget() { mainHandler.post(MainActivity.this::beginHomeWidgetPicker); }
+
+        @JavascriptInterface
+        public void setHomeWidgetBounds(double left, double top, double width, double height, double pixelRatio) {
+            mainHandler.post(() -> updateHomeWidgetBounds(left, top, width, height, pixelRatio));
+        }
+
+        @JavascriptInterface
+        public void setHomeWidgetsVisible(boolean visible) {
+            mainHandler.post(() -> MainActivity.this.setHomeWidgetsVisible(visible));
+        }
 
         @JavascriptInterface
         public void setTheme(String theme) { applySystemBarTheme("dark".equals(theme)); }

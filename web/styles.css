@@ -187,12 +187,19 @@ html[data-theme='dark'] .care-card.thermal-hot .care-status { color: #ffb29f; }
 .battery-gauge i { display: block; width: 76%; height: 100%; border-radius: inherit; background: var(--mint-strong); }
 .care-foot { color: var(--muted); font-size: 7px; }
 .care-trend { color: var(--mint-strong); font-size: 11px; }
+.home-widget-area { margin-top: 8px; }
+.home-widget-heading { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 4px; color: var(--muted); font-size: 7px; font-weight: 800; letter-spacing: .08em; }
+.home-widget-heading small { font-size: 7px; font-weight: 500; letter-spacing: 0; }
+.home-widget-stack { position: relative; width: 100%; overflow: hidden; border-radius: 14px; }
 
 .home-apps { margin-top: 14px; }
 .apps-heading { display: flex; align-items: center; justify-content: space-between; min-height: 27px; margin-bottom: 5px; }
 .apps-heading > div { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .apps-heading h3 { margin: 0; font: 700 12px var(--display-font); letter-spacing: -.03em; }
 .apps-count { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.apps-actions { display: flex; align-items: center; gap: 5px; }
+.widget-add-shortcut { padding: 6px 7px; border: 1px solid var(--stroke); border-radius: 9px; color: var(--accent-strong); background: var(--paper); font-size: 8px; font-weight: 700; cursor: pointer; }
+.widget-add-shortcut:disabled { opacity: .6; cursor: not-allowed; }
 .arrange-button { display: flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid var(--stroke); border-radius: 9px; color: var(--accent-strong); background: var(--paper); font-size: 8px; font-weight: 700; cursor: pointer; }
 .arrange-button[aria-pressed='true'] { color: #fff; border-color: var(--accent-strong); background: var(--accent-strong); }
 .arrange-glyph { font-size: 12px; }

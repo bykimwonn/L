@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Only discover activities that are explicitly launchable from a Home screen. -->
     <queries>
@@ -40,6 +42,28 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".BTPlayerActivity"
+            android:exported="true"
+            android:label="BT Player"
+            android:icon="@drawable/ic_bt_player">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".BTDialerActivity"
+            android:exported="true"
+            android:label="BT Dialer"
+            android:icon="@drawable/ic_bt_dialer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".BTNotificationListenerService"
             android:exported="true"
@@ -49,6 +73,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".BTPlayerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".BatteryAlertService"

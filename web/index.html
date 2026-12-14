@@ -97,10 +97,15 @@
                 </button>
               </div>
 
+              <section class="home-widget-area" id="homeWidgetArea" aria-label="Home screen widgets" hidden>
+                <div class="home-widget-heading"><span id="widgetCountLabel">YOUR WIDGETS</span><small>Long-press a widget to remove it</small></div>
+                <div class="home-widget-stack" id="homeWidgetStack"></div>
+              </section>
+
               <section class="home-apps" aria-label="Home screen apps">
                 <div class="apps-heading">
                   <div><h3>Your apps</h3><span id="appCount" class="apps-count">Loading apps…</span></div>
-                  <button class="arrange-button" id="editLayout" type="button"><span class="arrange-glyph">⠿</span><span id="editLayoutLabel">Arrange</span></button>
+                  <div class="apps-actions"><button class="widget-add-shortcut" id="addHomeWidget" type="button" aria-label="Add Android widget">＋ Widget</button><button class="arrange-button" id="editLayout" type="button"><span class="arrange-glyph">⠿</span><span id="editLayoutLabel">Arrange</span></button></div>
                 </div>
                 <div class="edit-hint" id="editHint" hidden><span id="editHintText">Tap apps to select them, or hold and drag to arrange.</span><button id="createFolder" type="button" disabled>Create folder <span id="selectedCount">0</span></button></div>
                 <div class="home-grid" id="homeGrid" aria-live="polite"></div>
@@ -110,7 +115,7 @@
 
               <nav class="bottom-dock" aria-label="Pinned shortcuts">
                 <button class="dock-shortcut" type="button" data-dock="phone"><span class="dock-icon icon-phone">⌕</span><small>Phone</small></button>
-                <button class="dock-shortcut" type="button" data-dock="player"><span class="dock-icon icon-player">♫</span><small>Music</small></button>
+                <button class="dock-shortcut" type="button" data-dock="player"><span class="dock-icon icon-player">♫</span><small>BT Player</small></button>
                 <button class="dock-shortcut" type="button" data-dock="shelf"><span class="dock-icon icon-shelf">≡</span><small>BT Shelf</small></button>
                 <button class="dock-shortcut" type="button" data-dock="settings"><span class="dock-icon icon-settings">⚙</span><small>Settings</small></button>
               </nav>
@@ -121,8 +126,8 @@
                 <div class="shelf-heading"><div><span class="eyebrow">QUICK ACCESS</span><h3>BT Shelf</h3></div><button id="closeShelf" type="button" aria-label="Close BT Shelf">×</button></div>
                 <p class="shelf-note">Your chosen shortcuts, one swipe away.</p>
                 <div class="shelf-shortcuts">
-                  <button type="button" data-shelf-action="player"><span>♫</span><b>Music player</b><small>Open a compatible installed app</small></button>
-                  <button type="button" data-shelf-action="dialer"><span>⌕</span><b>Phone</b><small>Open your installed dialer</small></button>
+                  <button type="button" data-shelf-action="player"><span>♫</span><b>BT Player</b><small>Choose local audio and control playback</small></button>
+                  <button type="button" data-shelf-action="dialer"><span>⌕</span><b>BT Dialer</b><small>Confirm calls in your system phone app</small></button>
                   <button type="button" id="bluetoothShelfShortcut" data-shelf-action="bluetooth"><span>ᛒ</span><b>Bluetooth</b><small>Open device settings</small></button>
                   <button type="button" data-shelf-action="care"><span>◉</span><b>BT Care</b><small>Battery & thermal status</small></button>
                 </div>

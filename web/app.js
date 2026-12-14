@@ -3,10 +3,11 @@
 
   const APP_SEEDS = [
     { id: 'phone', label: 'Phone', symbol: '⌕', bg: '#dff2e9', ink: '#398667', category: 'connect' },
+    { id: 'bt-dialer', label: 'BT Dialer', symbol: '☎', bg: '#dcf2e6', ink: '#348566', category: 'connect' },
     { id: 'messages', label: 'Messages', symbol: '▤', bg: '#e4eeff', ink: '#477ac2', category: 'connect' },
     { id: 'photos', label: 'Photos', symbol: '✿', bg: '#fff1dc', ink: '#d28939', category: 'media' },
     { id: 'camera', label: 'Camera', symbol: '◉', bg: '#e7eaf4', ink: '#647298', category: 'media' },
-    { id: 'music', label: 'Music', symbol: '♫', bg: '#e2edff', ink: '#4a7dc0', category: 'media' },
+    { id: 'bt-player', label: 'BT Player', symbol: '♫', bg: '#e2edff', ink: '#4a7dc0', category: 'media' },
     { id: 'maps', label: 'Maps', symbol: '⌖', bg: '#e2f2e5', ink: '#388562', category: 'travel' },
     { id: 'weather', label: 'Weather', symbol: '☼', bg: '#fff3d8', ink: '#ce9634', category: 'daily' },
     { id: 'calendar', label: 'Calendar', symbol: '▦', bg: '#ffe6e3', ink: '#ce6e66', category: 'daily' },
@@ -158,6 +159,45 @@
       byId('islandSummary').textContent = 'Media controls off';
       byId('mediaDevice').textContent = 'Disabled in BT Settings';
     }
+  }
+
+  function applyHomeWidgets(widgets) {
+    const area = byId('homeWidgetArea');
+    const stack = byId('homeWidgetStack');
+    if (!area || !stack) return;
+    const list = Array.isArray(widgets) ? widgets : [];
+    if (!bridge || list.length === 0) {
+      area.hidden = true;
+      stack.style.height = '0px';
+      return;
+    }
+    const totalHeight = list.reduce((total, widget) => total + Math.max(110, Number(widget.minHeight) || 140) + 8, 0);
+    stack.style.height = `${Math.min(300, totalHeight)}px`;
+    area.hidden = false;
+    byId('widgetCountLabel').textContent = `${list.length} HOME WIDGET${list.length === 1 ? '' : 'S'}`;
+    window.requestAnimationFrame(updateHomeWidgetBounds);
+  }
+
+  function updateHomeWidgetBounds() {
+    const stack = byId('homeWidgetStack');
+    if (!bridge || !bridge.setHomeWidgetBounds || !stack || byId('homeWidgetArea').hidden) return;
+    const bounds = stack.getBoundingClientRect();
+    if (bounds.width > 0 && bounds.height > 0) {
+      bridge.setHomeWidgetBounds(bounds.left, bounds.top, bounds.width, bounds.height, window.devicePixelRatio || 1);
+    }
+  }
+
+  function refreshHomeWidgets() {
+    if (!bridge || typeof bridge.getHomeWidgets !== 'function') {
+      applyHomeWidgets([]);
+      return;
+    }
+    try { applyHomeWidgets(JSON.parse(bridge.getHomeWidgets() || '[]')); }
+    catch { applyHomeWidgets([]); }
+  }
+
+  function setHomeWidgetsVisible(visible) {
+    if (bridge && bridge.setHomeWidgetsVisible) bridge.setHomeWidgetsVisible(Boolean(visible));
   }
 
   function iconMarkup(app, small = false) {
@@ -401,13 +441,15 @@
     }
     const demoTitle = app.label;
     let message = 'Browser preview only. On Android this opens the installed app.';
-    if (app.id === 'music') message = 'Browser preview only. Android can use an installed music app; BT Island reads its standard media session after you grant access. A separate BT Player app is not bundled.';
-    if (app.id === 'bt-dialer' || app.id === 'phone') message = 'Browser preview only. Android opens the installed Phone app; a custom BT Dialer is not bundled.';
+    if (app.id === 'bt-player') message = 'Browser preview only. The Android build includes BT Player for audio files you select; its media session connects to BT Island after access is granted.';
+    if (app.id === 'bt-dialer') message = 'Browser preview only. Android includes a BT Dialer keypad that hands numbers to the selected system phone app for confirmation.';
+    if (app.id === 'phone') message = 'Browser preview only. Android opens the installed Phone app.';
     if (app.id === 'settings') message = 'BT Settings keeps launcher controls together; protected system settings remain under your control.';
     openLaunchPreview(demoTitle, message, app.symbol || initials(app.label), app.bg, app.ink);
   }
 
   function openLaunchPreview(title, message, symbol, bg, ink) {
+    setHomeWidgetsVisible(false);
     byId('launchTitle').textContent = title;
     byId('launchMessage').textContent = message;
     byId('launchIcon').textContent = symbol;
@@ -422,9 +464,11 @@
     byId('folderContent').innerHTML = '';
     byId('folderUnpack').hidden = true;
     byId('launchAction').hidden = false;
+    setHomeWidgetsVisible(!settingsOpen && !shelfOpen);
   }
 
   function openFolder(folder) {
+    setHomeWidgetsVisible(false);
     byId('launchTitle').textContent = folder.label;
     byId('launchMessage').textContent = editMode ? 'Tap an app to open it, or remove this folder to return apps to your home pages.' : 'Your apps, kept together on your home screen.';
     byId('launchIcon').textContent = '▦';
@@ -561,6 +605,11 @@
     }
   }
 
+  function formatMediaTime(milliseconds) {
+    const totalSeconds = Math.floor(Math.max(0, Number(milliseconds) || 0) / 1000);
+    return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+  }
+
   function applyMediaStatus(media) {
     const nativeRuntime = Boolean(bridge && typeof bridge.getActiveMedia === 'function');
     if (media && typeof media === 'object') activeMedia = media;
@@ -588,6 +637,10 @@
       byId('islandSummary').textContent = media.title;
       byId('mediaDevice').textContent = isPlaying ? 'Playing' : 'Paused';
       byId('mediaSource').textContent = media.packageName ? media.packageName.split('.').pop().toUpperCase() : 'MEDIA SESSION';
+      const duration = Math.max(0, Number(media.duration) || 0);
+      const position = Math.max(0, Number(media.position) || 0);
+      byId('progressFill').style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : '0%';
+      byId('mediaElapsed').textContent = `${formatMediaTime(position)}${duration ? ` / ${formatMediaTime(duration)}` : ''}`;
       demoPlaying = isPlaying;
       byId('mediaPlay').textContent = demoPlaying ? 'Ⅱ' : '▶';
       if (shouldExpand && !islandOpen) window.setTimeout(() => toggleIsland(true), 0);
@@ -601,6 +654,8 @@
       byId('mediaDevice').textContent = 'Waiting for playback';
       byId('mediaSource').textContent = 'MEDIA SESSION';
       byId('mediaPlay').textContent = '▶';
+      byId('progressFill').style.width = '0%';
+      byId('mediaElapsed').textContent = '0:00';
       return;
     }
     byId('trackTitle').textContent = demoPlaying ? 'Night Drive' : 'Music app preview';
@@ -622,6 +677,7 @@
 
   function openSettings(section = 'home') {
     settingsOpen = true;
+    setHomeWidgetsVisible(false);
     islandOpen = false;
     shelfOpen = false;
     byId('islandExpanded').hidden = true;
@@ -636,6 +692,7 @@
   function closeSettings() {
     settingsOpen = false;
     byId('settingsPanel').hidden = true;
+    setHomeWidgetsVisible(!shelfOpen && byId('appLaunchOverlay').hidden);
   }
 
   const settingSections = [
@@ -666,6 +723,8 @@
         ${settingRow('Lock home layout', 'Prevent accidental moves until you unlock it.', toggleButton('layoutLocked', prefs.layoutLocked, 'Lock home layout'))}
         ${settingRow('Search on home', 'Filter installed apps in place—never opens a drawer.', toggleButton('homeSearch', prefs.homeSearch, 'Search on home'))}
       </div>
+      <div class="setting-card"><div class="setting-copy"><b>Home widgets</b><small>Add standard Android widgets to the scrollable home widget slot. Android's widget provider supplies their content and touch actions.</small></div></div>
+      <button class="settings-action" type="button" data-action="add-widget">Add Android widget <span>↗</span></button>
       <div class="setting-card"><div class="setting-copy"><b>How auto-arrange behaves</b><small>Manual is the default. A–Z, category and most-used are optional. Dragging switches back to Manual. Chess and engineering apps are grouped by their names when Android has no app-category metadata.</small></div></div>
       <button class="settings-action" type="button" data-action="enable-edit">Arrange apps on home <span>↗</span></button>
       <p class="settings-note">No app drawer is included. Newly installed apps are appended to the home pages without overwriting manual placements.</p>`;
@@ -696,7 +755,7 @@
         ${settingRow('Expand on activity', 'Expand when playback starts (native integration).', toggleButton('islandExpand', prefs.islandExpand, 'Expand on activity'))}
       </div>
       <button class="settings-action" type="button" data-system="notification-access">Allow media & notification access <span>↗</span></button>
-      <p class="settings-note">Access is optional and required for other apps' media sessions. BT Home does not bundle a separate BT Player app.</p>`;
+      <p class="settings-note">Access is optional and required to read media-session details. BT Player only opens audio files you explicitly select with Android's file picker.</p>`;
 
     if (section === 'shelf') return `
       <h3 class="settings-section-title">BT Shelf</h3>
@@ -728,8 +787,8 @@
     if (section === 'integrations') return `
       <h3 class="settings-section-title">BT app integrations</h3>
       <div class="setting-card">
-        <div class="setting-row"><div class="setting-copy"><b>Media player integration</b><small>BT Island can control installed apps that publish an Android media session; a separate BT Player app is not bundled yet.</small></div><span class="care-status"><i></i><span id="playerIntegrationState">${bridge ? 'Media API' : 'Preview'}</span></span></div>
-        <div class="setting-row"><div class="setting-copy"><b>Phone / dialer</b><small>Launches the installed phone app. A custom BT Dialer and call-role integration are not included yet.</small></div><button class="mini-action" type="button" data-system="default-apps">Default apps</button></div>
+        <div class="setting-row"><div class="setting-copy"><b>BT Player</b><small>Plays audio files you choose and publishes standard Android media-session controls for BT Island.</small></div><span class="care-status"><i></i><span id="playerIntegrationState">${bridge ? 'Built in' : 'Preview'}</span></span></div>
+        <div class="setting-row"><div class="setting-copy"><b>BT Dialer</b><small>Private keypad; asks Android's selected phone app to review and confirm calls. It does not silently place calls or replace the system in-call screen.</small></div><button class="mini-action" type="button" data-system="default-apps">Default apps</button></div>
         <div class="setting-row"><div class="setting-copy"><b>Future BT apps</b><small>Use explicit links and limited permissions.</small></div><span class="integration-mark">API</span></div>
       </div>
       <button class="settings-action" type="button" data-action="media-access">Check media access <span>↗</span></button>
@@ -874,6 +933,11 @@
 
   function handleSettingsAction(action) {
     if (action === 'enable-edit') { closeSettings(); setEditMode(true); return; }
+    if (action === 'add-widget') {
+      if (bridge && bridge.addHomeWidget) bridge.addHomeWidget();
+      else showToast('Android home widgets are available in the installed launcher build.');
+      return;
+    }
     if (action === 'media-access') { openNativeSettings('notification-access'); readMediaStatus(); showToast('If enabled, reopen BT Island to check active media.'); return; }
     if (action === 'fetch-weather') { requestWeather(); return; }
     if (action === 'battery-permission') {
@@ -1037,6 +1101,7 @@
     shelfOpen = typeof force === 'boolean' ? force : !shelfOpen;
     byId('shelfPanel').hidden = !shelfOpen;
     byId('shelfToggle').setAttribute('aria-expanded', shelfOpen ? 'true' : 'false');
+    setHomeWidgetsVisible(!shelfOpen && !settingsOpen && byId('appLaunchOverlay').hidden);
   }
 
   function mediaAction(action) {
@@ -1145,6 +1210,11 @@
     byId('trySettings').addEventListener('click', () => { byId('deviceScreen').scrollIntoView({ behavior: 'smooth', block: 'center' }); openSettings('home'); });
     byId('tryArrange').addEventListener('click', () => { byId('deviceScreen').scrollIntoView({ behavior: 'smooth', block: 'center' }); setEditMode(true); });
     byId('editLayout').addEventListener('click', () => setEditMode(!editMode));
+    byId('addHomeWidget').addEventListener('click', () => {
+      if (bridge && bridge.addHomeWidget) bridge.addHomeWidget();
+      else showToast('Android home widgets are available in the installed launcher build.');
+    });
+    window.addEventListener('resize', () => window.requestAnimationFrame(updateHomeWidgetBounds));
     byId('createFolder').addEventListener('click', createFolderFromSelection);
     byId('closeSettings').addEventListener('click', closeSettings);
     byId('careCard').addEventListener('click', () => openSettings('care'));
@@ -1203,6 +1273,8 @@
     setupEvents();
     readNativeApps();
     renderApps();
+    refreshHomeWidgets();
+    setHomeWidgetsVisible(true);
     updateClock();
     window.setInterval(updateClock, 15000);
     readDeviceStatus();
@@ -1225,6 +1297,7 @@
   window.btNativeState = updateDeviceStatus;
   window.btMediaState = applyMediaStatus;
   window.btWeatherState = applyWeatherStatus;
+  window.btWidgetsChanged = applyHomeWidgets;
   window.btRefreshApps = () => {
     if (readNativeApps()) {
       currentPage = Math.min(currentPage, Math.max(0, Math.ceil(apps.length / ITEMS_PER_PAGE) - 1));
