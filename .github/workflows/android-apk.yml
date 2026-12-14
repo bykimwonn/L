@@ -63,16 +63,17 @@ jobs:
         shell: bash
         run: |
           if [[ -f diagnostics/gradle-build.log ]]; then
-            echo '### Gradle failure details (last 35 lines)' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 35 diagnostics/gradle-build.log >> "$GITHUB_STEP_SUMMARY"
-            cat diagnostics/gradle-build.log | base64 -w 0 > diagnostics/gradle-build.log.base64
-            echo '::notice title=Gradle diagnostic attachment::base64 in output (see next log line)'
-            echo "::debug::GRADLE_LOG_BASE64=$(cat diagnostics/gradle-build.log.base64)"
+            echo '### Gradle failure summary' >> "$GITHUB_STEP_SUMMARY"
+            SUMMARY=$(grep -E '^(FAILURE:|\* What went wrong:|\* Try:|\* Exception is:|> (Could not|Unable to|Could not resolve|Could not find)|Caused by:|Received status code|Could not GET|Could not HEAD|Execution failed for task|BUILD FAILED)' diagnostics/gradle-build.log | tail -n 18 || true)
+            if [[ -z "$SUMMARY" ]]; then
+              SUMMARY=$(tail -n 12 diagnostics/gradle-build.log)
+            fi
+            printf '%s\n' "$SUMMARY" | tee -a "$GITHUB_STEP_SUMMARY"
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
-              echo "::error title=Gradle detail::$line"
-            done < <(tail -n 25 diagnostics/gradle-build.log)
+              echo "::error title=Gradle diagnostic::$line"
+            done <<< "$SUMMARY"
           fi
 
       - name: Upload Gradle build log
