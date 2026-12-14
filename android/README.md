@@ -27,4 +27,4 @@ The media listener is permission-gated and does not inspect notification text. T
 
 The browser prototype has simulated sensor values. In the Android shell, battery and thermal readings come from Android APIs, but an exact CPU/system temperature is not promised. A battery alert receiver is active while the Home activity is running; a future background monitor would need a separately designed, user-visible foreground service and HyperOS testing. Weather uses a manually entered city and sends it to Open-Meteo only after the user requests a forecast. Cloud AI and weather-triggered system changes are not connected.
 
-No JDK/Android SDK is installed in the current coding sandbox, so Gradle compilation and installation on a Redmi 14C could not be verified here.
+The coding sandbox has no local JDK/Android SDK, but the GitHub Actions workflow has successfully assembled and uploaded a debug APK. Successful branch builds also publish a public prerelease APK asset so it can be downloaded without the authenticated Actions-artifact API. The APK has not been installed or tested on a Redmi 14C; verify HyperOS behavior on the device.

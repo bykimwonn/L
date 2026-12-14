@@ -7,7 +7,7 @@ on:
       - arena/7b96b896-l
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug-apk:
@@ -101,3 +101,26 @@ jobs:
           path: dist/BT-Home-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public debug APK release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:12}"
+          TAG="bt-home-debug-${SHORT_SHA}"
+          ASSET="dist/BT-Home-debug.apk"
+          NOTES="Installable BT Home debug APK built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}. This debug build has not been device-tested."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "BT Home 0.1.0 debug APK (${SHORT_SHA})" \
+              --notes "$NOTES" \
+              --prerelease
+          fi
+          echo "### Public APK download" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download BT-Home-debug.apk](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/BT-Home-debug.apk)" >> "$GITHUB_STEP_SUMMARY"

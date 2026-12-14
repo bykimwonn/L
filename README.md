@@ -24,9 +24,9 @@ The `android/` directory contains a native Android Home activity that packages t
 - links to Android's own Display, Battery, Bluetooth, Accessibility and default-app settings;
 - manual-city weather forecasts from Open-Meteo, fetched only after the user opts in and taps Get forecast (no GPS permission).
 
-Open `android/` in Android Studio with JDK 17 and Android SDK 35, build, and install on the Redmi 14C. Then choose **BT Home** in Android's default Home app settings. HyperOS background restrictions and permission prompts should be tested on the actual phone. The `.github/workflows/android-apk.yml` workflow also builds a debug APK artifact on this branch and keeps it for 30 days.
+Open `android/` in Android Studio with JDK 17 and Android SDK 35, build, and install on the Redmi 14C. Then choose **BT Home** in Android's default Home app settings. HyperOS background restrictions and permission prompts should be tested on the actual phone. The `.github/workflows/android-apk.yml` workflow builds a debug APK on this branch, keeps a 30-day Actions artifact, and publishes a public prerelease APK download for successful builds.
 
-The sandbox has no JDK or Android SDK, so an APK cannot be built or device-tested here. The Android source is an initial implementation shell, not a claim of verified installability. Cloud AI and full weather-triggered system automation are not connected yet; BT Care explains unavailable data rather than inventing it.
+The hosted Android build has successfully compiled and packaged an installable debug APK; it has not been installed or device-tested on the Redmi 14C. The Android source is an initial implementation shell, not a claim of verified HyperOS behavior. Cloud AI and full weather-triggered system automation are not connected yet; BT Care explains unavailable data rather than inventing it.
 
 ## Checks
 
