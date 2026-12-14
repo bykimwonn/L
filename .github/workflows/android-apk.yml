@@ -65,6 +65,9 @@ jobs:
           if [[ -f diagnostics/gradle-build.log ]]; then
             echo '### Gradle failure details (last 35 lines)' >> "$GITHUB_STEP_SUMMARY"
             tail -n 35 diagnostics/gradle-build.log >> "$GITHUB_STEP_SUMMARY"
+            cat diagnostics/gradle-build.log | base64 -w 0 > diagnostics/gradle-build.log.base64
+            echo '::notice title=Gradle diagnostic attachment::base64 in output (see next log line)'
+            echo "::debug::GRADLE_LOG_BASE64=$(cat diagnostics/gradle-build.log.base64)"
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
