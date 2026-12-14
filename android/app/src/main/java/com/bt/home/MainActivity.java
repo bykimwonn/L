@@ -687,8 +687,9 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        // The key is exposed by Settings but its constant is hidden from the public SDK stub.
         String enabled = Settings.Secure.getString(
-                getContentResolver(), Settings.Secure.ENABLED_NOTIFICATION_LISTENERS);
+                getContentResolver(), "enabled_notification_listeners");
         return enabled != null && enabled.contains(getPackageName());
     }
 
