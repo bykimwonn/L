@@ -49,14 +49,46 @@ jobs:
           gradle-version: '8.9'
 
       - name: Assemble debug APK
-        run: gradle --no-daemon --stacktrace -p android :app:assembleDebug
+        shell: bash
+        run: |
+          mkdir -p diagnostics
+          set +e
+          gradle --no-daemon --stacktrace --console=plain -p android :app:assembleDebug > diagnostics/gradle-build.log 2>&1
+          BUILD_STATUS=$?
+          cat diagnostics/gradle-build.log
+          exit "$BUILD_STATUS"
+
+      - name: Expose Gradle failure details
+        if: failure()
+        shell: bash
+        run: |
+          if [[ -f diagnostics/gradle-build.log ]]; then
+            echo '### Gradle failure details (last 35 lines)' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 35 diagnostics/gradle-build.log >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              echo "::error title=Gradle detail::$line"
+            done < <(tail -n 25 diagnostics/gradle-build.log)
+          fi
+
+      - name: Upload Gradle build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bt-home-build-log
+          path: diagnostics/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Prepare download
+        if: success()
         run: |
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/BT-Home-debug.apk
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: bt-home-debug-apk
