@@ -815,8 +815,18 @@
 
   function renderSettings(section = activeSettings) {
     activeSettings = settingSections.some((item) => item.id === section) ? section : 'home';
-    byId('settingsNav').innerHTML = settingSections.map((item) => `<button type="button" data-settings-section="${item.id}" aria-current="${item.id === activeSettings ? 'page' : 'false'}">${item.label}</button>`).join('');
+    const nav = byId('settingsNav');
+    nav.innerHTML = settingSections.map((item) => `<button type="button" data-settings-section="${item.id}" aria-current="${item.id === activeSettings ? 'page' : 'false'}">${item.label}</button>`).join('');
+    nav.scrollLeft = 0;
+    const activeTab = nav.querySelector(`[data-settings-section="${activeSettings}"]`);
+    if (activeTab) {
+      const navBounds = nav.getBoundingClientRect();
+      const tabBounds = activeTab.getBoundingClientRect();
+      const tabLeft = tabBounds.left - navBounds.left + nav.scrollLeft;
+      nav.scrollLeft = Math.max(0, tabLeft - (nav.clientWidth - activeTab.offsetWidth) / 2);
+    }
     byId('settingsContent').innerHTML = settingsPageMarkup(activeSettings);
+    byId('settingsContent').closest('.settings-body').scrollTop = 0;
     syncSettingsControls();
     bindSettingsEvents();
     renderCareSuggestion();

@@ -17,8 +17,8 @@
   --gold: #f4eee0;
   --shadow: 0 30px 100px rgba(30, 41, 37, .12);
   --phone-shadow: 0 24px 70px rgba(14, 22, 20, .24);
-  --font: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --display-font: 'Manrope', var(--font);
+  --font: Roboto, 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  --display-font: 'Manrope', Roboto, 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
 }
 
 html[data-theme='dark'] {
@@ -149,9 +149,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .greeting { margin: 0 0 1px; color: var(--muted); font-size: 9px; font-weight: 600; }
 .big-clock { display: block; font: 500 39px/.99 var(--display-font); letter-spacing: -.09em; font-variant-numeric: tabular-nums; }
 .date-line { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
-.shelf-launch { width: 45px; height: 49px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--stroke); border-radius: 15px; color: var(--muted); background: var(--paper); font-size: 8px; line-height: 1.1; text-align: left; cursor: pointer; transition: .2s; }
+.shelf-launch { flex: 0 0 58px; width: 58px; height: 49px; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 5px; border: 1px solid var(--stroke); border-radius: 15px; color: var(--muted); background: var(--paper); font-size: 8px; line-height: 1.1; text-align: left; cursor: pointer; transition: .2s; }
 .shelf-launch:hover, .shelf-launch[aria-expanded='true'] { color: var(--accent-strong); background: var(--accent-wash); }
-.shelf-handle { color: var(--accent-strong); font-size: 20px; transform: rotate(90deg); }
+.shelf-handle { flex: 0 0 15px; width: 15px; display: grid; place-items: center; color: var(--accent-strong); font-size: 18px; transform: rotate(90deg); }
+.shelf-launch > span:last-child { flex: 0 0 auto; }
 .search-box { height: 37px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid var(--stroke); border-radius: 12px; color: var(--muted); background: var(--paper); box-shadow: 0 3px 9px rgba(36, 49, 43, .025); }
 .search-icon { color: var(--accent-strong); font-size: 20px; line-height: 1; }
 .search-box input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 10px; }
@@ -159,7 +160,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .search-box input:focus-visible { outline: 0; }
 .search-box kbd { padding: 2px 5px; border: 1px solid var(--soft-stroke); border-radius: 5px; color: var(--subtle); background: var(--screen); font-size: 8px; }
 .glance-row { display: grid; grid-template-columns: 1.06fr .94fr; gap: 8px; margin-top: 9px; }
-.glance-card { min-width: 0; height: 82px; border: 1px solid var(--soft-stroke); border-radius: 15px; text-align: left; cursor: pointer; transition: transform .2s, border-color .2s; }
+.glance-card { min-width: 0; height: 88px; border: 1px solid var(--soft-stroke); border-radius: 15px; text-align: left; cursor: pointer; transition: transform .2s, border-color .2s; }
 .glance-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 27%, var(--stroke)); }
 .weather-card { display: grid; grid-template-columns: 29px 1fr 10px; align-items: center; gap: 6px; padding: 10px 9px; background: linear-gradient(135deg, var(--paper), color-mix(in srgb, var(--accent-wash) 55%, var(--paper))); }
 .weather-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #dfa944; background: #fbf3da; font-size: 21px; }
