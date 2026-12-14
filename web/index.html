@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-accent="blue">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f1">
+  <meta name="color-scheme" content="light dark">
+  <title>BT Home — Launcher Lab</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="lab-shell">
+    <aside class="lab-rail" aria-label="Prototype information">
+      <a class="brand-lockup" href="#home" aria-label="BT Home launcher lab">
+        <span class="brand-mark">BT</span>
+        <span><b>BT HOME</b><small>LAUNCHER LAB</small></span>
+      </a>
+      <div class="rail-status"><span class="status-dot"></span><span id="runtimeLabel">INTERACTIVE PREVIEW</span></div>
+      <div class="rail-copy">
+        <p class="eyebrow">A new kind of home screen</p>
+        <h1>Your apps.<br><em>Your layout.</em></h1>
+        <p class="rail-description">A home-first launcher concept for BT Island, BT Shelf and BT Care. Every app lives on your pages. No app drawer.</p>
+      </div>
+      <div class="rail-features">
+        <div><span class="feature-index">01</span><span><b>Home, not a drawer</b><small>Browse pages or search in place.</small></span></div>
+        <div><span class="feature-index">02</span><span><b>Auto or hand-arranged</b><small>Choose the layout that feels right.</small></span></div>
+        <div><span class="feature-index">03</span><span><b>BT features, one system</b><small>Island, Shelf, Care and settings.</small></span></div>
+      </div>
+      <button class="rail-settings" id="railSettings" type="button"><span class="button-icon">⚙</span><span>Open BT Settings</span><span class="button-arrow">↗</span></button>
+      <div class="rail-foot"><span>LOCAL PREVIEW</span><span>NO APP DRAWER</span></div>
+    </aside>
+
+    <main class="stage" id="home">
+      <header class="stage-header">
+        <div>
+          <p class="eyebrow">BT HOME <span class="eyebrow-separator">/</span> CONCEPT BUILD 01</p>
+          <h2>Make the home screen yours.</h2>
+        </div>
+        <div class="stage-actions">
+          <button class="quiet-button" id="themeQuickToggle" type="button" aria-label="Toggle theme"><span class="theme-glyph">◐</span><span class="button-label">Theme</span></button>
+          <button class="quiet-button" id="resetDemo" type="button"><span class="button-label">Reset layout</span><span class="reset-glyph">↻</span></button>
+        </div>
+      </header>
+
+      <div class="stage-content">
+        <section class="phone-wrap" aria-label="BT Home interactive preview">
+          <div class="device-frame">
+            <div class="device-screen" id="deviceScreen">
+              <div class="status-bar">
+                <span id="statusTime">09:41</span>
+                <span class="status-symbols" aria-label="Network and battery status"><span>▮▮▮</span><span>◔</span><span class="status-battery"><i></i></span></span>
+              </div>
+
+              <button class="island-pill" id="islandToggle" type="button" aria-expanded="false" aria-controls="islandExpanded">
+                <span class="island-equalizer"><i></i><i></i><i></i></span>
+                <span class="island-name">BT ISLAND</span>
+                <span class="island-divider"></span>
+                <span class="island-summary" id="islandSummary">Ready for BT Player</span>
+                <span class="island-chevron" id="islandChevron">⌄</span>
+              </button>
+              <section class="island-expanded" id="islandExpanded" hidden aria-label="BT Island media controls">
+                <div class="media-topline"><span class="live-mark"></span><span id="mediaSource">BT PLAYER</span><span class="media-device" id="mediaDevice">Ready</span></div>
+                <div class="media-main">
+                  <div class="album-art" id="albumArt" aria-hidden="true"><span>BT</span></div>
+                  <div class="track-meta"><b id="trackTitle">Night Drive</b><small id="trackArtist">BT Player preview</small></div>
+                  <button class="media-play" id="mediaPlay" type="button" aria-label="Play or pause track">Ⅱ</button>
+                </div>
+                <div class="progress-track"><span id="progressFill"></span></div>
+                <div class="media-actions"><button type="button" data-media-action="previous" aria-label="Previous track">‹</button><span id="mediaElapsed">0:00</span><button type="button" data-media-action="next" aria-label="Next track">›</button><button class="media-link" id="openPlayer" type="button">Open player ↗</button></div>
+              </section>
+
+              <header class="home-topline">
+                <div class="greeting-block"><p class="greeting" id="greetingText">Good morning</p><time class="big-clock" id="bigClock">09:41</time><p class="date-line" id="dateLine">Your day, at a glance</p></div>
+                <button class="shelf-launch" id="shelfToggle" type="button" aria-expanded="false" aria-controls="shelfPanel"><span class="shelf-handle">≡</span><span>BT<br>Shelf</span></button>
+              </header>
+
+              <label class="search-box" for="appSearch">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input id="appSearch" type="search" autocomplete="off" placeholder="Find an app on your pages" aria-label="Search apps on home pages">
+                <kbd>⌕</kbd>
+              </label>
+
+              <div class="glance-row">
+                <button class="glance-card weather-card" id="weatherCard" type="button" aria-label="Configure weather">
+                  <span class="weather-icon" aria-hidden="true">☼</span>
+                  <span class="weather-copy"><b id="weatherHeadline">Weather setup</b><small id="weatherSubline">Choose a city in BT Settings</small></span>
+                  <span class="weather-arrow">↗</span>
+                </button>
+                <button class="glance-card care-card" id="careCard" type="button" aria-label="Open BT Care settings">
+                  <span class="care-top"><span class="care-label">BT CARE</span><span class="care-status"><i></i><span id="thermalLabel">Normal</span></span></span>
+                  <span class="battery-row"><b id="batteryPercent">—%</b><span>Battery</span><i class="battery-gauge"><i id="batteryGaugeFill"></i></i></span>
+                  <span class="care-foot"><span id="temperatureLabel">Thermal status</span><span class="care-trend">↗</span></span>
+                </button>
+              </div>
+
+              <section class="home-apps" aria-label="Home screen apps">
+                <div class="apps-heading">
+                  <div><h3>Your apps</h3><span id="appCount" class="apps-count">Loading apps…</span></div>
+                  <button class="arrange-button" id="editLayout" type="button"><span class="arrange-glyph">⠿</span><span id="editLayoutLabel">Arrange</span></button>
+                </div>
+                <div class="edit-hint" id="editHint" hidden><span id="editHintText">Tap apps to select them, or hold and drag to arrange.</span><button id="createFolder" type="button" disabled>Create folder <span id="selectedCount">0</span></button></div>
+                <div class="home-grid" id="homeGrid" aria-live="polite"></div>
+                <div class="empty-state" id="emptyState" hidden><span>⌕</span><b>No matching app</b><small>Try another name or clear search.</small></div>
+                <nav class="page-controls" id="pageControls" aria-label="Home pages"></nav>
+              </section>
+
+              <nav class="bottom-dock" aria-label="Pinned shortcuts">
+                <button class="dock-shortcut" type="button" data-dock="phone"><span class="dock-icon icon-phone">⌕</span><small>Phone</small></button>
+                <button class="dock-shortcut" type="button" data-dock="player"><span class="dock-icon icon-player">♫</span><small>BT Player</small></button>
+                <button class="dock-shortcut" type="button" data-dock="shelf"><span class="dock-icon icon-shelf">≡</span><small>BT Shelf</small></button>
+                <button class="dock-shortcut" type="button" data-dock="settings"><span class="dock-icon icon-settings">⚙</span><small>Settings</small></button>
+              </nav>
+
+              <div class="screen-bottom"><span class="gesture-bar"></span></div>
+
+              <aside class="shelf-panel" id="shelfPanel" hidden aria-label="BT Shelf shortcuts">
+                <div class="shelf-heading"><div><span class="eyebrow">QUICK ACCESS</span><h3>BT Shelf</h3></div><button id="closeShelf" type="button" aria-label="Close BT Shelf">×</button></div>
+                <p class="shelf-note">Your chosen shortcuts, one swipe away.</p>
+                <div class="shelf-shortcuts">
+                  <button type="button" data-shelf-action="player"><span>♫</span><b>BT Player</b><small>Music & controls</small></button>
+                  <button type="button" data-shelf-action="dialer"><span>⌕</span><b>BT Dialer</b><small>Calls & contacts</small></button>
+                  <button type="button" data-shelf-action="bluetooth"><span>ᛒ</span><b>Bluetooth</b><small>Open device settings</small></button>
+                  <button type="button" data-shelf-action="care"><span>◉</span><b>BT Care</b><small>Battery & thermal status</small></button>
+                </div>
+                <button class="shelf-manage" type="button" data-open-settings="shelf">Manage BT Shelf <span>↗</span></button>
+              </aside>
+
+              <section class="settings-panel" id="settingsPanel" hidden aria-label="BT Settings">
+                <header class="settings-header"><button class="back-button" id="closeSettings" type="button" aria-label="Back to home">‹</button><div><span class="eyebrow">BT HOME</span><h2>Settings</h2></div><span class="settings-mark">BT</span></header>
+                <div class="settings-body">
+                  <div class="settings-intro"><span class="settings-orbit">✳</span><div><b>Make it work your way.</b><small>Controls stay here. Your apps stay on your home pages.</small></div></div>
+                  <nav class="settings-nav" id="settingsNav" aria-label="Settings categories"></nav>
+                  <div class="settings-content" id="settingsContent"></div>
+                  <p class="settings-footnote">Some system controls need Android permission or open the phone's own Settings.</p>
+                </div>
+              </section>
+
+              <div class="app-launch-overlay" id="appLaunchOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="launchTitle">
+                <div class="launch-card"><button class="launch-close" id="closeLaunch" type="button" aria-label="Close">×</button><div class="launch-icon" id="launchIcon">◈</div><p class="eyebrow">BT HOME</p><h2 id="launchTitle">App preview</h2><p id="launchMessage">In the Android launcher, this opens the selected app.</p><div class="folder-content" id="folderContent" hidden></div><button class="folder-unpack" id="folderUnpack" type="button" hidden>Remove folder · keep apps on home</button><button class="primary-button" id="launchAction" type="button">Got it</button></div>
+              </div>
+
+              <div class="toast" id="toast" role="status" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="build-notes">
+          <div class="note-card note-intro"><span class="note-icon">✳</span><div><p class="eyebrow">THE BT HOME IDEA</p><h3>One home.<br>More intelligence.</h3><p>Tap the Island, Shelf, app layout or Settings. This prototype keeps the app grid visible—no hidden drawer.</p></div></div>
+          <div class="note-card"><div class="note-card-head"><span class="note-number">01</span><b>Try manual layout</b></div><p>Choose <b>Arrange</b>, then press and hold an app to move it. Your layout is saved locally.</p><button class="text-action" id="tryArrange" type="button">Enter arrange mode <span>↗</span></button></div>
+          <div class="note-card"><div class="note-card-head"><span class="note-number">02</span><b>Open BT Settings</b></div><p>Switch themes, change auto-arrange, set a battery threshold and review privacy options.</p><button class="text-action" id="trySettings" type="button">Explore settings <span>↗</span></button></div>
+          <div class="reality-note"><span>i</span><p><b>Prototype status</b><br>Browser preview uses sample device data. The Android shell queries installed apps and available battery/thermal readings. Protected system actions remain user-controlled.</p></div>
+          <div class="note-footer"><span>BUILT FOR CLARITY</span><span>BT HOME · 01</span></div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

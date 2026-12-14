@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">BT Home</string>
+    <string name="battery_channel_name">BT Care battery alerts</string>
+    <string name="battery_channel_description">User-configured low battery reminders from BT Care.</string>
+</resources>
