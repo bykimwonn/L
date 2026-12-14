@@ -30,7 +30,7 @@ The `android/` directory contains a native Android Home activity that packages t
 
 Choose **BT Home** in Android's default Home app settings after installing it. The `.github/workflows/android-apk.yml` workflow builds a debug APK on this branch, keeps a 30-day Actions artifact, and publishes a public prerelease APK download for successful builds.
 
-The current native player, dialer, media-progress and widget-host changes require a fresh hosted Android build before they are included in the download. Actual Redmi 14C/HyperOS behavior remains unverified from this coding environment. BT Home does not promise survival against HyperOS process restrictions, automatic launch after reboot, or OEM-only controls. Cloud AI and full weather-triggered system automation are not connected; BT Care explains unavailable data rather than inventing it.
+A fresh hosted Android build succeeded for commit `bdaa2d1d466863911ea4dbce2a044c55e441fe86`, assembling the BT Player, BT Dialer, media-progress and native widget-host changes. Download the [installable debug APK](https://github.com/bykimwonn/L/releases/download/bt-home-debug-bdaa2d1d4668/BT-Home-debug.apk) or view the [release notes](https://github.com/bykimwonn/L/releases/tag/bt-home-debug-bdaa2d1d4668). Actual Redmi 14C/HyperOS behavior remains unverified from this coding environment. BT Home does not promise survival against HyperOS process restrictions, automatic launch after reboot, or OEM-only controls. Cloud AI and full weather-triggered system automation are not connected; BT Care explains unavailable data rather than inventing it.
 
 ## Checks
 
