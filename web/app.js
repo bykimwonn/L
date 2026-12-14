@@ -6,8 +6,7 @@
     { id: 'messages', label: 'Messages', symbol: '▤', bg: '#e4eeff', ink: '#477ac2', category: 'connect' },
     { id: 'photos', label: 'Photos', symbol: '✿', bg: '#fff1dc', ink: '#d28939', category: 'media' },
     { id: 'camera', label: 'Camera', symbol: '◉', bg: '#e7eaf4', ink: '#647298', category: 'media' },
-    { id: 'bt-player', label: 'BT Player', symbol: '♫', bg: '#e2edff', ink: '#4a7dc0', category: 'media' },
-    { id: 'bt-dialer', label: 'BT Dialer', symbol: '☎', bg: '#dcf2e6', ink: '#348566', category: 'connect' },
+    { id: 'music', label: 'Music', symbol: '♫', bg: '#e2edff', ink: '#4a7dc0', category: 'media' },
     { id: 'maps', label: 'Maps', symbol: '⌖', bg: '#e2f2e5', ink: '#388562', category: 'travel' },
     { id: 'weather', label: 'Weather', symbol: '☼', bg: '#fff3d8', ink: '#ce9634', category: 'daily' },
     { id: 'calendar', label: 'Calendar', symbol: '▦', bg: '#ffe6e3', ink: '#ce6e66', category: 'daily' },
@@ -31,18 +30,27 @@
   const STORE_KEY = 'bt-home-prototype-v1';
   const byId = (id) => document.getElementById(id);
   const bridge = window.BTBridge || null;
+  const WALLPAPERS = [
+    { id: 'classic', label: 'BT Graphite', file: './wallpapers/graphite.jpg' },
+    { id: 'chessboard', label: 'Chessboard', file: './wallpapers/chessboard.jpg' },
+    { id: 'metallurgy', label: 'Liquid steel', file: './wallpapers/metallurgy.jpg' },
+  ];
 
   const initialPrefs = {
     theme: 'light', accent: 'blue', autoArrange: 'manual',
-    gridColumns: 4, batteryThreshold: 20, batteryAlerts: false,
-    islandEnabled: true, shelfEnabled: true, smartSuggestions: false,
+    gridColumns: 4, iconSize: 48, wallpaper: 'classic',
+    batteryThreshold: 20, batteryAlerts: false,
+    islandEnabled: true, mediaControls: true, islandExpand: false,
+    shelfEnabled: true, shelfEdge: 'right', bluetoothShortcut: true,
+    homeSearch: true, layoutLocked: false, motion: true,
+    smartSuggestions: false, weatherSuggestions: false,
     weatherCity: '', page: 0, manualOrder: [], usage: {}, folders: [],
     lastBatteryLevel: null,
   };
 
   let prefs = loadPrefs();
   let apps = APP_SEEDS.map((app) => ({ ...app, type: 'app', component: app.id, nativeIcon: '' }));
-  let currentPage = 0;
+  let currentPage = Math.max(0, Number(prefs.page) || 0);
   let editMode = false;
   const selectedAppIds = new Set();
   let islandOpen = false;
@@ -51,6 +59,7 @@
   let activeSettings = 'home';
   let filterText = '';
   let activeMedia = null;
+  let lastMediaWasPlaying = false;
   let weatherData = null;
   let weatherRequestToken = 0;
   let lastDeviceStatus = null;
@@ -70,7 +79,10 @@
   function loadPrefs() {
     try {
       const stored = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-      return { ...initialPrefs, ...stored };
+      const loaded = { ...initialPrefs, ...stored };
+      if (!WALLPAPERS.some((wallpaper) => wallpaper.id === loaded.wallpaper)) loaded.wallpaper = initialPrefs.wallpaper;
+      if (![36, 40, 44, 48, 52, 56, 60, 64].includes(Number(loaded.iconSize))) loaded.iconSize = initialPrefs.iconSize;
+      return loaded;
     } catch {
       return { ...initialPrefs };
     }
@@ -80,10 +92,72 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(prefs)); } catch { /* storage can be disabled */ }
   }
 
+  function wallpaperFor(id) {
+    return WALLPAPERS.find((wallpaper) => wallpaper.id === id) || WALLPAPERS[0];
+  }
+
+  function syncWallpaper() {
+    const screen = byId('deviceScreen');
+    if (!screen) return;
+    const wallpaper = wallpaperFor(prefs.wallpaper);
+    screen.classList.toggle('has-wallpaper', Boolean(wallpaper.file));
+    if (wallpaper.file) screen.style.setProperty('--home-wallpaper', `url("${wallpaper.file}")`);
+    else screen.style.removeProperty('--home-wallpaper');
+  }
+
   function syncRootTheme() {
     document.documentElement.dataset.theme = prefs.theme;
     document.documentElement.dataset.accent = prefs.accent;
+    document.documentElement.classList.toggle('motion-disabled', prefs.motion === false);
+    const iconSize = Math.max(36, Math.min(64, Number(prefs.iconSize) || 48));
+    document.documentElement.style.setProperty('--app-icon-size', `${iconSize}px`);
+    syncWallpaper();
+    syncShelfPlacement();
+    syncSearchVisibility();
+    syncLayoutLock();
+    syncShortcutVisibility();
+    syncMediaControlVisibility();
     if (bridge && typeof bridge.setTheme === 'function') bridge.setTheme(prefs.theme);
+  }
+
+  function syncShelfPlacement() {
+    const shelf = byId('shelfPanel');
+    if (shelf) shelf.classList.toggle('is-left', prefs.shelfEdge === 'left');
+  }
+
+  function syncSearchVisibility() {
+    const search = byId('appSearch');
+    const searchBox = byId('searchBox');
+    if (searchBox) searchBox.hidden = prefs.homeSearch === false;
+    if (prefs.homeSearch === false && search && search.value) {
+      search.value = '';
+      filterText = '';
+      currentPage = 0;
+      if (byId('homeGrid')) renderApps();
+    }
+  }
+
+  function syncLayoutLock() {
+    const button = byId('editLayout');
+    if (!button) return;
+    button.disabled = prefs.layoutLocked === true;
+    button.title = prefs.layoutLocked ? 'Unlock the home layout in BT Settings to arrange apps' : 'Arrange apps on your home pages';
+  }
+
+  function syncShortcutVisibility() {
+    const bluetoothShortcut = byId('bluetoothShelfShortcut');
+    if (bluetoothShortcut) bluetoothShortcut.hidden = prefs.bluetoothShortcut === false;
+  }
+
+  function syncMediaControlVisibility() {
+    const mediaSection = byId('mediaControlSection');
+    const disabledNote = byId('mediaControlDisabled');
+    if (mediaSection) mediaSection.hidden = prefs.mediaControls === false;
+    if (disabledNote) disabledNote.hidden = prefs.mediaControls !== false;
+    if (prefs.mediaControls === false) {
+      byId('islandSummary').textContent = 'Media controls off';
+      byId('mediaDevice').textContent = 'Disabled in BT Settings';
+    }
   }
 
   function iconMarkup(app, small = false) {
@@ -113,12 +187,13 @@
     if (!bridge || typeof bridge.getApps !== 'function') return false;
     try {
       const parsed = JSON.parse(bridge.getApps() || '[]');
-      if (!Array.isArray(parsed) || !parsed.length) return false;
+      if (!Array.isArray(parsed)) return false;
       const nativeApps = parsed.map((item, index) => ({
         id: String(item.component || item.packageName || `native-${index}`),
         component: String(item.component || item.packageName || ''),
         packageName: String(item.packageName || ''),
         label: String(item.label || item.packageName || 'App'),
+        category: String(item.category || ''),
         nativeIcon: String(item.icon || ''),
         type: 'app',
         bg: '#e7edf0', ink: '#506a76', symbol: initials(item.label || 'A'),
@@ -171,7 +246,7 @@
       return base.sort((a, b) => (prefs.usage[b.id] || 0) - (prefs.usage[a.id] || 0) || a.label.localeCompare(b.label));
     }
     if (prefs.autoArrange === 'category') {
-      return base.sort((a, b) => String(a.category || categoryFor(a.label)).localeCompare(String(b.category || categoryFor(b.label))) || a.label.localeCompare(b.label));
+      return base.sort((a, b) => categoryForApp(a).localeCompare(categoryForApp(b)) || a.label.localeCompare(b.label));
     }
     const order = Array.isArray(prefs.manualOrder) ? prefs.manualOrder : [];
     const positions = new Map(order.map((id, index) => [id, index]));
@@ -182,14 +257,26 @@
     });
   }
 
+  function categoryForApp(app) {
+    const platformCategory = String(app.category || '').toLowerCase();
+    if (/game/.test(platformCategory)) return '01-games';
+    if (/productivity/.test(platformCategory)) return '06-work';
+    if (/audio|video|image|media/.test(platformCategory)) return '03-media';
+    if (/social/.test(platformCategory)) return '04-connect';
+    if (/news|maps/.test(platformCategory)) return '05-daily';
+    return categoryFor(app.label);
+  }
+
   function categoryFor(label) {
     const text = String(label).toLowerCase();
-    if (/photo|camera|video|music|player|gallery|sound|recorder/.test(text)) return '01-media';
-    if (/phone|dial|call|message|contact|bluetooth/.test(text)) return '02-connect';
-    if (/map|ride|travel|weather|clock|calendar|health|fitness/.test(text)) return '03-daily';
-    if (/note|file|mail|drive|office|work|download|browser/.test(text)) return '04-work';
-    if (/setting|store|system|security/.test(text)) return '05-system';
-    return '06-other';
+    if (/chess|checkers|board game|puzzle|strategy/.test(text)) return '01-games';
+    if (/metallurg|metals?|materials?|engineering|foundry|forge|steel|alloy/.test(text)) return '02-engineering';
+    if (/photo|camera|video|music|player|gallery|sound|recorder/.test(text)) return '03-media';
+    if (/phone|dial|call|message|contact|bluetooth|social/.test(text)) return '04-connect';
+    if (/map|ride|travel|weather|clock|calendar|health|fitness|news/.test(text)) return '05-daily';
+    if (/note|file|mail|drive|office|work|download|browser/.test(text)) return '06-work';
+    if (/setting|store|system|security/.test(text)) return '07-system';
+    return '08-other';
   }
 
   function renderApps() {
@@ -214,6 +301,7 @@
     const label = filterText ? `${list.length} result${list.length === 1 ? '' : 's'}` : `${apps.length} apps · ${totalPages} page${totalPages === 1 ? '' : 's'}`;
     byId('appCount').textContent = label;
     bindTileEvents();
+    prefs.page = currentPage;
     savePrefs();
   }
 
@@ -313,8 +401,8 @@
     }
     const demoTitle = app.label;
     let message = 'Browser preview only. On Android this opens the installed app.';
-    if (app.id === 'bt-player') message = 'BT Player connects through Android media controls when notification access is enabled.';
-    if (app.id === 'bt-dialer' || app.id === 'phone') message = 'Call handling uses the phone app or the user-selected default dialer.';
+    if (app.id === 'music') message = 'Browser preview only. Android can use an installed music app; BT Island reads its standard media session after you grant access. A separate BT Player app is not bundled.';
+    if (app.id === 'bt-dialer' || app.id === 'phone') message = 'Browser preview only. Android opens the installed Phone app; a custom BT Dialer is not bundled.';
     if (app.id === 'settings') message = 'BT Settings keeps launcher controls together; protected system settings remain under your control.';
     openLaunchPreview(demoTitle, message, app.symbol || initials(app.label), app.bg, app.ink);
   }
@@ -474,29 +562,58 @@
   }
 
   function applyMediaStatus(media) {
-    if (media && typeof media === 'object') {
-      activeMedia = media;
-      if (media.title) {
-        byId('trackTitle').textContent = media.title;
-        byId('trackArtist').textContent = media.artist || media.packageName || 'Media session';
-        byId('islandSummary').textContent = media.title;
-        byId('mediaDevice').textContent = media.isPlaying ? 'Playing' : 'Paused';
-        byId('mediaSource').textContent = media.packageName ? media.packageName.split('.').pop().toUpperCase() : 'MEDIA SESSION';
-        demoPlaying = Boolean(media.isPlaying);
-        byId('mediaPlay').textContent = demoPlaying ? 'Ⅱ' : '▶';
-        return;
-      }
-      if (media.allowed === false) {
-        byId('islandSummary').textContent = 'Enable media access';
-        byId('mediaDevice').textContent = 'Permission needed';
-        return;
-      }
+    const nativeRuntime = Boolean(bridge && typeof bridge.getActiveMedia === 'function');
+    if (media && typeof media === 'object') activeMedia = media;
+    if (prefs.mediaControls === false || (media && media.enabled === false)) {
+      lastMediaWasPlaying = false;
+      byId('islandSummary').textContent = 'Media controls off';
+      byId('mediaDevice').textContent = 'Disabled in BT Settings';
+      return;
     }
-    byId('islandSummary').textContent = demoPlaying ? 'Night Drive · Playing' : 'Ready for BT Player';
+    if (media && media.allowed === false) {
+      lastMediaWasPlaying = false;
+      byId('islandSummary').textContent = 'Enable media access';
+      byId('mediaDevice').textContent = 'Permission needed';
+      byId('trackTitle').textContent = 'Allow media access';
+      byId('trackArtist').textContent = 'Enable BT Home in Android Settings';
+      byId('mediaPlay').textContent = '▶';
+      return;
+    }
+    if (media && media.title) {
+      const isPlaying = Boolean(media.isPlaying);
+      const shouldExpand = prefs.islandExpand && isPlaying && !lastMediaWasPlaying;
+      lastMediaWasPlaying = isPlaying;
+      byId('trackTitle').textContent = media.title;
+      byId('trackArtist').textContent = media.artist || media.packageName || 'Media session';
+      byId('islandSummary').textContent = media.title;
+      byId('mediaDevice').textContent = isPlaying ? 'Playing' : 'Paused';
+      byId('mediaSource').textContent = media.packageName ? media.packageName.split('.').pop().toUpperCase() : 'MEDIA SESSION';
+      demoPlaying = isPlaying;
+      byId('mediaPlay').textContent = demoPlaying ? 'Ⅱ' : '▶';
+      if (shouldExpand && !islandOpen) window.setTimeout(() => toggleIsland(true), 0);
+      return;
+    }
+    lastMediaWasPlaying = false;
+    if (nativeRuntime) {
+      byId('trackTitle').textContent = 'No active media';
+      byId('trackArtist').textContent = 'Start a music app to connect';
+      byId('islandSummary').textContent = 'No active player';
+      byId('mediaDevice').textContent = 'Waiting for playback';
+      byId('mediaSource').textContent = 'MEDIA SESSION';
+      byId('mediaPlay').textContent = '▶';
+      return;
+    }
+    byId('trackTitle').textContent = demoPlaying ? 'Night Drive' : 'Music app preview';
+    byId('trackArtist').textContent = 'Preview only';
+    byId('islandSummary').textContent = demoPlaying ? 'Night Drive · Playing' : 'Preview mode';
     byId('mediaDevice').textContent = demoPlaying ? 'Preview playing' : 'Preview mode';
   }
 
   function readMediaStatus() {
+    if (prefs.mediaControls === false) {
+      applyMediaStatus({ enabled: false });
+      return;
+    }
     if (bridge && typeof bridge.getActiveMedia === 'function') {
       try { applyMediaStatus(JSON.parse(bridge.getActiveMedia() || '{}')); return; } catch { /* preview fallback */ }
     }
@@ -544,47 +661,56 @@
     if (section === 'home') return `
       <h3 class="settings-section-title">Home & apps</h3>
       <div class="setting-card">
-        ${settingRow('App organization', 'Auto-place apps or keep your own layout.', `<select class="setting-select" data-pref="autoArrange" aria-label="App organization"><option value="manual">Manual</option><option value="az">A to Z</option><option value="category">By category</option><option value="most-used">Most used</option></select>`)}
-        ${settingRow('Grid density', 'Four columns fit the BT Home preview.', `<select class="setting-select" data-pref="gridColumns" aria-label="Grid density"><option value="4">4 columns</option><option value="5">5 columns</option></select>`)}
-        ${settingRow('Keep manual changes', 'Manual drags are stored on this device.', toggleButton('manualLock', true, 'Keep manual changes'))}
-        ${settingRow('Search on home', 'Filter apps in place—never opens a drawer.', toggleButton('homeSearch', true, 'Search on home'))}
+        ${settingRow('App organization', 'Manual, A–Z, category or most-used placement.', `<select class="setting-select" data-pref="autoArrange" aria-label="App organization"><option value="manual">Manual</option><option value="az">A to Z</option><option value="category">By category</option><option value="most-used">Most used</option></select>`)}
+        ${settingRow('Grid density', 'Choose four or five columns.', `<select class="setting-select" data-pref="gridColumns" aria-label="Grid density"><option value="4">4 columns</option><option value="5">5 columns</option></select>`)}
+        ${settingRow('Lock home layout', 'Prevent accidental moves until you unlock it.', toggleButton('layoutLocked', prefs.layoutLocked, 'Lock home layout'))}
+        ${settingRow('Search on home', 'Filter installed apps in place—never opens a drawer.', toggleButton('homeSearch', prefs.homeSearch, 'Search on home'))}
       </div>
-      <div class="setting-card"><div class="setting-copy"><b>How auto-arrange behaves</b><small>Manual is the default. A–Z, category and most-used are optional. Dragging an app switches back to Manual so your placement is respected.</small></div></div>
+      <div class="setting-card"><div class="setting-copy"><b>How auto-arrange behaves</b><small>Manual is the default. A–Z, category and most-used are optional. Dragging switches back to Manual. Chess and engineering apps are grouped by their names when Android has no app-category metadata.</small></div></div>
       <button class="settings-action" type="button" data-action="enable-edit">Arrange apps on home <span>↗</span></button>
-      <p class="settings-note">No app drawer is included. New apps appear on the next available home-page slot.</p>`;
+      <p class="settings-note">No app drawer is included. Newly installed apps are appended to the home pages without overwriting manual placements.</p>`;
 
     if (section === 'appearance') return `
       <h3 class="settings-section-title">Appearance</h3>
       <div class="setting-card">
         ${settingRow('Color theme', 'Choose a comfortable BT Home look.', `<select class="setting-select" data-pref="theme" aria-label="Color theme"><option value="light">Light</option><option value="dark">Dark</option></select>`)}
+        ${settingRow('Icon size', 'Scale installed-app icons without replacing their artwork.', `<input class="setting-range" type="range" min="36" max="64" step="4" value="${Number(prefs.iconSize) || 48}" data-pref="iconSize" aria-label="App icon size"><span class="setting-value" id="iconSizeValue">${Number(prefs.iconSize) || 48}px</span>`)}
         <div class="setting-row"><div class="setting-copy"><b>Accent color</b><small>Applied to BT Home controls.</small></div><div class="setting-control palette-row"><button class="palette-chip palette-blue" data-accent="blue" type="button" aria-label="Blue accent"></button><button class="palette-chip palette-mint" data-accent="mint" type="button" aria-label="Mint accent"></button><button class="palette-chip palette-violet" data-accent="violet" type="button" aria-label="Violet accent"></button></div></div>
-        ${settingRow('Motion', 'Use subtle transitions; respects reduced-motion.', toggleButton('motion', true, 'Motion'))}
+        ${settingRow('Motion', 'Turn launcher transitions on or off.', toggleButton('motion', prefs.motion, 'Motion'))}
       </div>
-      <div class="setting-card"><div class="setting-copy"><b>Scope</b><small>Themes style BT Home and compatible BT apps. Android system-wide themes remain controlled by HyperOS.</small></div></div>`;
+      <div class="setting-card wallpaper-card">
+        <div class="setting-copy"><b>Home wallpaper</b><small>${bridge ? 'Tap a design to preview it and apply it to the Android Home wallpaper. The lock-screen wallpaper is left alone.' : 'Browser preview only. The Android build can apply a selected design to Home without changing the lock screen.'}</small></div>
+        <div class="wallpaper-picker" role="group" aria-label="Choose a home wallpaper">
+          <button class="wallpaper-option" type="button" data-wallpaper="classic" aria-pressed="false"><span class="wallpaper-preview wallpaper-classic"></span><span class="wallpaper-name">BT Graphite</span></button>
+          <button class="wallpaper-option" type="button" data-wallpaper="chessboard" aria-pressed="false"><span class="wallpaper-preview wallpaper-chess"></span><span class="wallpaper-name">Chessboard</span></button>
+          <button class="wallpaper-option" type="button" data-wallpaper="metallurgy" aria-pressed="false"><span class="wallpaper-preview wallpaper-metallurgy"></span><span class="wallpaper-name">Liquid steel</span></button>
+        </div>
+      </div>
+      <div class="setting-card"><div class="setting-copy"><b>Scope</b><small>BT Home themes and wallpapers do not override protected HyperOS controls. App icons come from Android at high resolution.</small></div></div>`;
 
     if (section === 'island') return `
       <h3 class="settings-section-title">BT Island</h3>
       <div class="setting-card">
         ${settingRow('Show BT Island', 'Keep the compact pill on the home screen.', toggleButton('islandEnabled', prefs.islandEnabled, 'Show BT Island'))}
-        ${settingRow('Media controls', 'Use Android media sessions when allowed.', toggleButton('mediaControls', true, 'Media controls'))}
-        ${settingRow('Expand on activity', 'Expand when playback starts (native integration).', toggleButton('islandExpand', false, 'Expand on activity'))}
+        ${settingRow('Media controls', 'Use Android media sessions when allowed.', toggleButton('mediaControls', prefs.mediaControls, 'Media controls'))}
+        ${settingRow('Expand on activity', 'Expand when playback starts (native integration).', toggleButton('islandExpand', prefs.islandExpand, 'Expand on activity'))}
       </div>
       <button class="settings-action" type="button" data-system="notification-access">Allow media & notification access <span>↗</span></button>
-      <p class="settings-note">Access is optional. It is needed to read other apps' media sessions; BT Player can be integrated more directly in its own app.</p>`;
+      <p class="settings-note">Access is optional and required for other apps' media sessions. BT Home does not bundle a separate BT Player app.</p>`;
 
     if (section === 'shelf') return `
       <h3 class="settings-section-title">BT Shelf</h3>
       <div class="setting-card">
         ${settingRow('Enable BT Shelf', 'Quick shortcuts from the home screen.', toggleButton('shelfEnabled', prefs.shelfEnabled, 'Enable BT Shelf'))}
         ${settingRow('Edge handle', 'Tap the handle to open the in-launcher shelf.', `<select class="setting-select" data-pref="shelfEdge" aria-label="Shelf edge"><option value="right">Right edge</option><option value="left">Left edge</option></select>`)}
-        ${settingRow('Show device shortcut', 'Open Android Bluetooth settings.', toggleButton('bluetoothShortcut', true, 'Show device shortcut'))}
+        ${settingRow('Show device shortcut', 'Open Android Bluetooth settings.', toggleButton('bluetoothShortcut', prefs.bluetoothShortcut, 'Show device shortcut'))}
       </div>
       <p class="settings-note">BT Shelf works inside BT Home. Drawing over other apps would require special overlay access and may conflict with system Back gestures.</p>`;
 
     if (section === 'care') return `
       <h3 class="settings-section-title">BT Care</h3>
       <div class="setting-card">
-        ${settingRow('Battery alert', 'Notify when battery falls to your threshold.', toggleButton('batteryAlerts', prefs.batteryAlerts, 'Battery alert'))}
+        ${settingRow('Battery alert', bridge ? 'Monitor your chosen threshold with a visible Android foreground service.' : 'Preview only. Android requires notification permission and may restrict background service delivery.', toggleButton('batteryAlerts', prefs.batteryAlerts, 'Battery alert'))}
         <div class="setting-row"><div class="setting-copy"><b>Alert at</b><small>Choose a low-battery reminder point.</small></div><div class="setting-control"><input class="setting-range" type="range" min="5" max="50" step="5" value="${Number(prefs.batteryThreshold) || 20}" data-pref="batteryThreshold" aria-label="Battery alert percentage"><span class="setting-value" id="thresholdValue">${Number(prefs.batteryThreshold) || 20}%</span></div></div>
         ${settingRow('Weather suggestions', 'Use a chosen city; suggestions only.', toggleButton('weatherSuggestions', prefs.weatherSuggestions, 'Weather suggestions'))}
         <div class="setting-row"><div class="setting-copy"><b>Weather city</b><small>Optional; no GPS. City is sent only when you request a forecast.</small></div><div class="setting-control"><input class="setting-input" type="text" maxlength="40" placeholder="Enter city" value="${escapeHtml(prefs.weatherCity || '')}" data-pref="weatherCity" aria-label="Weather city"></div></div>
@@ -594,18 +720,20 @@
       <button class="settings-action" type="button" data-action="battery-permission">Enable Android battery notifications <span>↗</span></button>
       <button class="settings-action" type="button" data-system="battery-sound">Choose battery alert sound <span>↗</span></button>
       <button class="settings-action" type="button" data-system="battery">Open battery settings <span>↗</span></button>
+      <button class="settings-action" type="button" data-system="app-info">Allow BT Home background activity <span>↗</span></button>
+      <p class="settings-note">HyperOS may need Autostart or unrestricted battery access for background alerts. Its battery manager can still stop third-party services.</p>
       <div class="setting-card"><div class="setting-copy"><b>Safe system care</b><small>Android manages memory and protected thermal limits. BT Care reports public status and links to settings; it won't kill other apps or claim to clear their caches.</small></div></div>
       <div class="setting-card care-suggestion" id="careSuggestionCard" hidden><div class="setting-copy"><b id="careSuggestionTitle">BT Care suggestion</b><small id="careSuggestionText">No action recommended.</small></div></div>`;
 
     if (section === 'integrations') return `
       <h3 class="settings-section-title">BT app integrations</h3>
       <div class="setting-card">
-        <div class="setting-row"><div class="setting-copy"><b>BT Player</b><small>Media session controls for Island actions.</small></div><span class="care-status"><i></i><span id="playerIntegrationState">${bridge ? 'Android ready' : 'Preview'}</span></span></div>
-        <div class="setting-row"><div class="setting-copy"><b>BT Dialer</b><small>Full call actions require default-dialer role.</small></div><button class="mini-action" type="button" data-system="default-apps">Choose default</button></div>
+        <div class="setting-row"><div class="setting-copy"><b>Media player integration</b><small>BT Island can control installed apps that publish an Android media session; a separate BT Player app is not bundled yet.</small></div><span class="care-status"><i></i><span id="playerIntegrationState">${bridge ? 'Media API' : 'Preview'}</span></span></div>
+        <div class="setting-row"><div class="setting-copy"><b>Phone / dialer</b><small>Launches the installed phone app. A custom BT Dialer and call-role integration are not included yet.</small></div><button class="mini-action" type="button" data-system="default-apps">Default apps</button></div>
         <div class="setting-row"><div class="setting-copy"><b>Future BT apps</b><small>Use explicit links and limited permissions.</small></div><span class="integration-mark">API</span></div>
       </div>
       <button class="settings-action" type="button" data-action="media-access">Check media access <span>↗</span></button>
-      <p class="settings-note">BT Home does not collect contacts or call logs. A separate BT Dialer can request the dialer role only when its owner opts in.</p>`;
+      <p class="settings-note">BT Home does not collect contacts or call logs. Only Android media-session metadata and playback controls are used after the user grants access.</p>`;
 
     if (section === 'privacy') return `
       <h3 class="settings-section-title">AI & privacy</h3>
@@ -638,29 +766,36 @@
   function syncSettingsControls() {
     document.querySelectorAll('[data-pref]').forEach((control) => {
       const key = control.dataset.pref;
-      if (key === 'autoArrange') control.value = prefs.autoArrange;
-      else if (key === 'theme') control.value = prefs.theme;
-      else if (key === 'gridColumns') control.value = String(prefs.gridColumns || 4);
-      else if (key === 'batteryThreshold') control.value = String(prefs.batteryThreshold || 20);
-      else if (key === 'weatherCity') control.value = prefs.weatherCity || '';
-      else if (key === 'shelfEdge') control.value = prefs.shelfEdge || 'right';
+      if (key in prefs) control.value = String(prefs[key]);
     });
     document.querySelectorAll('[data-toggle]').forEach((control) => {
       const key = control.dataset.toggle;
-      let value = true;
-      if (key === 'islandEnabled') value = prefs.islandEnabled;
-      if (key === 'shelfEnabled') value = prefs.shelfEnabled;
-      if (key === 'batteryAlerts') value = prefs.batteryAlerts;
-      if (key === 'smartSuggestions') value = prefs.smartSuggestions;
-      if (key === 'aiEnabled') value = Boolean(prefs.aiEnabled);
-      if (key === 'weatherSuggestions') value = Boolean(prefs.weatherSuggestions);
-      if (key === 'shareDeviceData') value = Boolean(prefs.shareDeviceData);
-      if (key === 'islandExpand') value = Boolean(prefs.islandExpand);
-      control.setAttribute('aria-checked', value ? 'true' : 'false');
+      control.setAttribute('aria-checked', prefs[key] ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-wallpaper]').forEach((button) => {
+      button.setAttribute('aria-pressed', button.dataset.wallpaper === prefs.wallpaper ? 'true' : 'false');
     });
     document.querySelectorAll('[data-accent]').forEach((button) => button.setAttribute('aria-pressed', button.dataset.accent === prefs.accent ? 'true' : 'false'));
     const threshold = byId('thresholdValue');
     if (threshold) threshold.textContent = `${Number(prefs.batteryThreshold) || 20}%`;
+    const iconSize = byId('iconSizeValue');
+    if (iconSize) iconSize.textContent = `${Number(prefs.iconSize) || 48}px`;
+  }
+
+  function applyWallpaperSelection(id) {
+    const wallpaper = wallpaperFor(id);
+    prefs.wallpaper = wallpaper.id;
+    savePrefs();
+    syncWallpaper();
+    syncSettingsControls();
+    if (!bridge || typeof bridge.setWallpaper !== 'function') {
+      showToast(`${wallpaper.label} preview selected`);
+      return;
+    }
+    let applied = false;
+    try { applied = bridge.setWallpaper(wallpaper.id); } catch { applied = false; }
+    if (applied) showToast(`${wallpaper.label} set as Android Home wallpaper`);
+    else showToast('BT Home preview updated; Android could not change the system wallpaper');
   }
 
   function bindSettingsEvents() {
@@ -670,18 +805,22 @@
     byId('settingsContent').querySelectorAll('[data-pref]').forEach((control) => {
       const update = () => {
         const key = control.dataset.pref;
-        if (key === 'batteryThreshold') prefs.batteryThreshold = Number(control.value);
-        else if (key === 'gridColumns') prefs.gridColumns = Number(control.value);
-        else if (key === 'autoArrange') prefs.autoArrange = control.value;
-        else if (key === 'theme') { prefs.theme = control.value; syncRootTheme(); }
-        else if (key === 'weatherCity') prefs.weatherCity = control.value.trim();
+        if (['batteryThreshold', 'gridColumns', 'iconSize'].includes(key)) prefs[key] = Number(control.value);
+        else if (key === 'weatherCity') prefs[key] = control.value.trim();
         else prefs[key] = control.value;
         savePrefs();
+        if (key === 'theme' || key === 'iconSize') syncRootTheme();
+        if (key === 'shelfEdge') syncShelfPlacement();
+        if (key === 'homeSearch') syncSearchVisibility();
         if (key === 'batteryThreshold') {
           const value = byId('thresholdValue');
           if (value) value.textContent = `${prefs.batteryThreshold}%`;
           if (bridge && bridge.setBatteryThreshold) bridge.setBatteryThreshold(String(prefs.batteryThreshold));
           updateDeviceStatus({ battery: Number(byId('batteryPercent').textContent.replace('%', '')) || 76, thermal: byId('thermalLabel').textContent });
+        }
+        if (key === 'iconSize') {
+          const value = byId('iconSizeValue');
+          if (value) value.textContent = `${prefs.iconSize}px`;
         }
         if (key === 'weatherCity') updateWeatherCard();
         if (key === 'autoArrange' || key === 'gridColumns') { currentPage = 0; renderApps(); }
@@ -694,19 +833,30 @@
         const key = control.dataset.toggle;
         const next = control.getAttribute('aria-checked') !== 'true';
         control.setAttribute('aria-checked', next ? 'true' : 'false');
-        if (key === 'islandEnabled') prefs.islandEnabled = next;
-        else if (key === 'shelfEnabled') prefs.shelfEnabled = next;
-        else if (key === 'batteryAlerts') prefs.batteryAlerts = next;
-        else if (key === 'smartSuggestions') prefs.smartSuggestions = next;
-        else prefs[key] = next;
+        if (key in prefs) prefs[key] = next;
         savePrefs();
         if (key === 'batteryAlerts' && bridge && bridge.setBatteryAlerts) bridge.setBatteryAlerts(next);
+        if (key === 'mediaControls') {
+          syncMediaControlVisibility();
+          if (bridge && bridge.setMediaControlsEnabled) bridge.setMediaControlsEnabled(next);
+          if (next) readMediaStatus();
+        }
         if (key === 'islandEnabled') byId('islandToggle').hidden = !next;
         if (key === 'shelfEnabled') byId('shelfToggle').hidden = !next;
+        if (key === 'bluetoothShortcut') syncShortcutVisibility();
+        if (key === 'homeSearch') syncSearchVisibility();
+        if (key === 'motion') syncRootTheme();
+        if (key === 'layoutLocked') {
+          if (next && editMode) setEditMode(false);
+          syncLayoutLock();
+        }
         if (key === 'weatherSuggestions') updateWeatherCard();
         if (key === 'smartSuggestions') renderCareSuggestion();
         showToast(next ? 'Setting enabled' : 'Setting turned off');
       });
+    });
+    byId('settingsContent').querySelectorAll('[data-wallpaper]').forEach((button) => {
+      button.addEventListener('click', () => applyWallpaperSelection(button.dataset.wallpaper));
     });
     byId('settingsContent').querySelectorAll('[data-accent]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -746,10 +896,14 @@
   }
 
   function nativeSettingName(type) {
-    return ({ display: 'Display', battery: 'Battery', bluetooth: 'Bluetooth', accessibility: 'Accessibility', 'default-apps': 'Default apps', 'notification-access': 'Notification access' })[type] || 'Settings';
+    return ({ display: 'Display', battery: 'Battery', bluetooth: 'Bluetooth', accessibility: 'Accessibility', 'default-apps': 'Default apps', 'notification-access': 'Notification access', 'app-info': 'BT Home app info' })[type] || 'Settings';
   }
 
   function setEditMode(enabled) {
+    if (enabled && prefs.layoutLocked) {
+      showToast('Unlock the home layout in BT Settings before arranging apps');
+      return;
+    }
     editMode = Boolean(enabled);
     if (editMode && filterText) {
       filterText = '';
@@ -886,6 +1040,7 @@
   }
 
   function mediaAction(action) {
+    if (prefs.mediaControls === false) { showToast('Turn on Media controls in BT Settings first'); return; }
     if (bridge && typeof bridge.controlMedia === 'function') {
       try {
         const done = bridge.controlMedia(action);
@@ -897,19 +1052,27 @@
     if (action === 'play-pause') demoPlaying = !demoPlaying;
     if (action === 'next') {
       byId('trackTitle').textContent = 'Slow Harbor';
-      byId('trackArtist').textContent = 'BT Player preview';
+      byId('trackArtist').textContent = 'Browser preview';
       byId('progressFill').style.width = '0%';
     }
     if (action === 'previous') {
       byId('trackTitle').textContent = 'Night Drive';
-      byId('trackArtist').textContent = 'BT Player preview';
+      byId('trackArtist').textContent = 'Browser preview';
       byId('progressFill').style.width = '0%';
     }
     if (action !== 'play-pause') demoPlaying = true;
     byId('mediaPlay').textContent = demoPlaying ? 'Ⅱ' : '▶';
-    byId('islandSummary').textContent = demoPlaying ? `${byId('trackTitle').textContent} · Playing` : 'Ready for BT Player';
+    byId('islandSummary').textContent = demoPlaying ? `${byId('trackTitle').textContent} · Playing` : 'Preview mode';
     byId('mediaDevice').textContent = demoPlaying ? 'Preview playing' : 'Preview mode';
     if (bridge) showToast('Media control sent to the active session');
+  }
+
+  function openActivePlayer() {
+    if (bridge && typeof bridge.openActiveMediaApp === 'function') {
+      bridge.openActiveMediaApp();
+      return;
+    }
+    openShortcut('bt-player');
   }
 
   function openShortcut(id) {
@@ -917,14 +1080,17 @@
     const normalizedId = normalize(id);
     const match = apps.find((app) => app.id === id
       || normalize(app.label) === normalizedId
-      || (normalizedId === 'btplayer' && /player/.test(normalize(app.label)))
-      || (normalizedId === 'btdialer' && /dialer|phone/.test(normalize(app.label))));
+      || ((normalizedId === 'btplayer' || normalizedId === 'player') && /player|music/.test(normalize(app.label)))
+      || ((normalizedId === 'btdialer' || normalizedId === 'dialer') && /dialer|phone/.test(normalize(app.label))));
     if (match) { launchApp(match); return; }
+    if ((normalizedId === 'btplayer' || normalizedId === 'player') && bridge && bridge.openMusicApp) { bridge.openMusicApp(); return; }
+    if ((normalizedId === 'btdialer' || normalizedId === 'dialer' || normalizedId === 'phone') && bridge && bridge.openDialer) { bridge.openDialer(); return; }
     if (id === 'bluetooth') { openNativeSettings('bluetooth'); return; }
     if (id === 'care') { openSettings('care'); return; }
     if (id === 'shelf') { toggleShelf(true); return; }
     if (id === 'settings') { openSettings(); return; }
-    showToast(`${id === 'dialer' ? 'BT Dialer' : 'Shortcut'} can be connected in BT Settings`);
+    const missingMessage = ['dialer', 'phone', 'bt-dialer'].includes(id) ? 'No compatible phone app found' : ['player', 'bt-player'].includes(id) ? 'No compatible music app found' : 'Shortcut not available';
+    showToast(missingMessage);
   }
 
   function resetDemo() {
@@ -937,6 +1103,10 @@
     filterText = '';
     byId('appSearch').value = '';
     syncRootTheme();
+    if (bridge && bridge.setWallpaper) bridge.setWallpaper(prefs.wallpaper);
+    if (bridge && bridge.setMediaControlsEnabled) bridge.setMediaControlsEnabled(prefs.mediaControls);
+    if (bridge && bridge.setBatteryThreshold) bridge.setBatteryThreshold(String(prefs.batteryThreshold));
+    if (bridge && bridge.setBatteryAlerts) bridge.setBatteryAlerts(prefs.batteryAlerts);
     renderApps();
     closeSettings();
     updateWeatherCard();
@@ -968,7 +1138,7 @@
     byId('islandToggle').addEventListener('click', () => toggleIsland());
     byId('mediaPlay').addEventListener('click', () => mediaAction('play-pause'));
     document.querySelectorAll('[data-media-action]').forEach((button) => button.addEventListener('click', () => mediaAction(button.dataset.mediaAction)));
-    byId('openPlayer').addEventListener('click', () => openShortcut('bt-player'));
+    byId('openPlayer').addEventListener('click', openActivePlayer);
     byId('shelfToggle').addEventListener('click', () => toggleShelf());
     byId('closeShelf').addEventListener('click', () => toggleShelf(false));
     byId('railSettings').addEventListener('click', () => openSettings());
@@ -1041,9 +1211,14 @@
     updateWeatherCard();
     byId('islandToggle').hidden = !prefs.islandEnabled;
     byId('shelfToggle').hidden = !prefs.shelfEnabled;
-    if (bridge && prefs.batteryAlerts) {
+    syncMediaControlVisibility();
+    syncShortcutVisibility();
+    syncLayoutLock();
+    syncSearchVisibility();
+    if (bridge && bridge.setMediaControlsEnabled) bridge.setMediaControlsEnabled(Boolean(prefs.mediaControls));
+    if (bridge) {
       if (bridge.setBatteryThreshold) bridge.setBatteryThreshold(String(prefs.batteryThreshold));
-      if (bridge.setBatteryAlerts) bridge.setBatteryAlerts(true);
+      if (bridge.setBatteryAlerts) bridge.setBatteryAlerts(Boolean(prefs.batteryAlerts));
     }
   }
 

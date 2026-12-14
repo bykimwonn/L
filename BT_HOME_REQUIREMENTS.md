@@ -61,9 +61,10 @@ Exact feature sets vary by phone model, operating-system release, region and har
 
 ## Current implementation status
 
-- Browser preview: home pages, in-place search, manual drag-to-reorder, app folders, A–Z/category/most-used organization, themes, BT Island preview, BT Shelf, BT Settings and battery threshold controls.
-- Android shell source: default Home intent, launchable-app discovery/launch, package-change refresh, battery/thermal readout, permission-gated media-session controls, battery threshold notifications while Home is running, and user-initiated Android Settings links.
-- Weather: a manually entered city can be sent to Open-Meteo only after an explicit forecast request; no GPS permission is used. Cloud AI and automatic system-setting changes are not connected. Browser sensor values are demos. The Android project still needs an Android Studio/JDK/SDK build and Redmi 14C device testing.
+- Browser preview: no-drawer home pages, in-place search, manual drag-to-reorder, app folders, A–Z/category/most-used organization, themes, wallpaper previews, BT Island preview, BT Shelf, BT Settings and battery threshold controls.
+- Android shell source: default Home intent, launchable-app discovery/launch, package-change refresh, larger app icons and category metadata, user-selected system Home wallpapers, permission-gated media-session controls, installed Music/Phone hand-off, and a user-enabled battery-threshold foreground service with a visible ongoing notification. OS permission, notification-channel, and HyperOS background restrictions still apply.
+- Weather: a manually entered city can be sent to Open-Meteo only after an explicit forecast request; no GPS permission is used. Cloud AI and automatic system-setting changes are not connected. Browser sensor values are demos.
+- Validation: the web syntax and asset-mapping checks run with `npm run check`. The latest Android source has not yet been built or run on a device; the project still needs a fresh Android Studio/JDK/SDK build and Redmi 14C / HyperOS testing. No custom BT Player or BT Dialer app, reboot autostart guarantee, or OEM-only controls are implemented.
 
 ## Design concepts
 

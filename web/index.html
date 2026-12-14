@@ -56,18 +56,21 @@
                 <span class="island-equalizer"><i></i><i></i><i></i></span>
                 <span class="island-name">BT ISLAND</span>
                 <span class="island-divider"></span>
-                <span class="island-summary" id="islandSummary">Ready for BT Player</span>
+                <span class="island-summary" id="islandSummary">Waiting for playback</span>
                 <span class="island-chevron" id="islandChevron">⌄</span>
               </button>
               <section class="island-expanded" id="islandExpanded" hidden aria-label="BT Island media controls">
-                <div class="media-topline"><span class="live-mark"></span><span id="mediaSource">BT PLAYER</span><span class="media-device" id="mediaDevice">Ready</span></div>
-                <div class="media-main">
-                  <div class="album-art" id="albumArt" aria-hidden="true"><span>BT</span></div>
-                  <div class="track-meta"><b id="trackTitle">Night Drive</b><small id="trackArtist">BT Player preview</small></div>
-                  <button class="media-play" id="mediaPlay" type="button" aria-label="Play or pause track">Ⅱ</button>
+                <div id="mediaControlSection">
+                  <div class="media-topline"><span class="live-mark"></span><span id="mediaSource">MEDIA SESSION</span><span class="media-device" id="mediaDevice">Waiting</span></div>
+                  <div class="media-main">
+                    <div class="album-art" id="albumArt" aria-hidden="true"><span>BT</span></div>
+                    <div class="track-meta"><b id="trackTitle">No active media</b><small id="trackArtist">Start a music app to connect</small></div>
+                    <button class="media-play" id="mediaPlay" type="button" aria-label="Play or pause track">▶</button>
+                  </div>
+                  <div class="progress-track"><span id="progressFill"></span></div>
+                  <div class="media-actions"><button type="button" data-media-action="previous" aria-label="Previous track">‹</button><span id="mediaElapsed">0:00</span><button type="button" data-media-action="next" aria-label="Next track">›</button><button class="media-link" id="openPlayer" type="button">Open player ↗</button></div>
                 </div>
-                <div class="progress-track"><span id="progressFill"></span></div>
-                <div class="media-actions"><button type="button" data-media-action="previous" aria-label="Previous track">‹</button><span id="mediaElapsed">0:00</span><button type="button" data-media-action="next" aria-label="Next track">›</button><button class="media-link" id="openPlayer" type="button">Open player ↗</button></div>
+                <p class="media-disabled-note" id="mediaControlDisabled" hidden>Media-session access is turned off. Enable it in BT Settings to see player controls here.</p>
               </section>
 
               <header class="home-topline">
@@ -75,7 +78,7 @@
                 <button class="shelf-launch" id="shelfToggle" type="button" aria-expanded="false" aria-controls="shelfPanel"><span class="shelf-handle">≡</span><span>BT<br>Shelf</span></button>
               </header>
 
-              <label class="search-box" for="appSearch">
+              <label class="search-box" id="searchBox" for="appSearch">
                 <span class="search-icon" aria-hidden="true">⌕</span>
                 <input id="appSearch" type="search" autocomplete="off" placeholder="Find an app on your pages" aria-label="Search apps on home pages">
                 <kbd>⌕</kbd>
@@ -107,7 +110,7 @@
 
               <nav class="bottom-dock" aria-label="Pinned shortcuts">
                 <button class="dock-shortcut" type="button" data-dock="phone"><span class="dock-icon icon-phone">⌕</span><small>Phone</small></button>
-                <button class="dock-shortcut" type="button" data-dock="player"><span class="dock-icon icon-player">♫</span><small>BT Player</small></button>
+                <button class="dock-shortcut" type="button" data-dock="player"><span class="dock-icon icon-player">♫</span><small>Music</small></button>
                 <button class="dock-shortcut" type="button" data-dock="shelf"><span class="dock-icon icon-shelf">≡</span><small>BT Shelf</small></button>
                 <button class="dock-shortcut" type="button" data-dock="settings"><span class="dock-icon icon-settings">⚙</span><small>Settings</small></button>
               </nav>
@@ -118,9 +121,9 @@
                 <div class="shelf-heading"><div><span class="eyebrow">QUICK ACCESS</span><h3>BT Shelf</h3></div><button id="closeShelf" type="button" aria-label="Close BT Shelf">×</button></div>
                 <p class="shelf-note">Your chosen shortcuts, one swipe away.</p>
                 <div class="shelf-shortcuts">
-                  <button type="button" data-shelf-action="player"><span>♫</span><b>BT Player</b><small>Music & controls</small></button>
-                  <button type="button" data-shelf-action="dialer"><span>⌕</span><b>BT Dialer</b><small>Calls & contacts</small></button>
-                  <button type="button" data-shelf-action="bluetooth"><span>ᛒ</span><b>Bluetooth</b><small>Open device settings</small></button>
+                  <button type="button" data-shelf-action="player"><span>♫</span><b>Music player</b><small>Open a compatible installed app</small></button>
+                  <button type="button" data-shelf-action="dialer"><span>⌕</span><b>Phone</b><small>Open your installed dialer</small></button>
+                  <button type="button" id="bluetoothShelfShortcut" data-shelf-action="bluetooth"><span>ᛒ</span><b>Bluetooth</b><small>Open device settings</small></button>
                   <button type="button" data-shelf-action="care"><span>◉</span><b>BT Care</b><small>Battery & thermal status</small></button>
                 </div>
                 <button class="shelf-manage" type="button" data-open-settings="shelf">Manage BT Shelf <span>↗</span></button>

@@ -2,16 +2,17 @@ package com.bt.home;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
+import android.app.WallpaperManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -64,13 +65,12 @@ import java.util.concurrent.Executors;
 /**
  * Minimal native Android Home shell for BT Home.
  *
- * The web UI is a local, packaged asset. The bridge only exposes launchable apps,
- * public battery/thermal status, media-session controls (after user-granted
- * notification access), and allowlisted Android Settings screens.
+ * The web UI is a local, packaged asset. The bridge exposes launchable apps,
+ * user-selected system wallpapers, public battery/thermal status, optional
+ * media-session controls, battery-alert settings, and Android system hand-offs.
  */
 public final class MainActivity extends Activity {
     private static final String BATTERY_CHANNEL_ID = "bt-care-battery";
-    private static final int BATTERY_NOTIFICATION_ID = 7814;
     private static final int REQUEST_POST_NOTIFICATIONS = 4102;
     private static final String PREFS_NAME = "bt-home-native";
 
@@ -107,7 +107,6 @@ public final class MainActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             if (intent == null || !Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) return;
             sendDeviceStatusToPage();
-            checkBatteryThreshold(intent);
         }
     };
 
@@ -229,6 +228,19 @@ public final class MainActivity extends Activity {
         }
         registerThermalListener();
         registerMediaListener();
+        if (getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("batteryAlerts", false)) {
+            startBatteryAlertService();
+        }
+    }
+
+    private void startBatteryAlertService() {
+        try {
+            Intent serviceIntent = new Intent(this, BatteryAlertService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent);
+            else startService(serviceIntent);
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Battery monitoring could not start. Check Android background settings.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void registerThermalListener() {
@@ -245,7 +257,7 @@ public final class MainActivity extends Activity {
     }
 
     private void registerMediaListener() {
-        if (mediaListenerRegistered || !hasNotificationListenerAccess()) return;
+        if (mediaListenerRegistered || !areMediaControlsEnabled() || !hasNotificationListenerAccess()) return;
         mediaSessionManager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
         if (mediaSessionManager == null) return;
         if (mediaSessionsListener == null) {
@@ -327,6 +339,21 @@ public final class MainActivity extends Activity {
             sendDeviceStatusToPage();
             sendMediaStatusToPage();
         }, 350);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_POST_NOTIFICATIONS) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("batteryAlerts", false)) {
+                // Re-delivery rechecks the sticky battery state so a threshold crossed
+                // while the permission dialog was open is not silently lost.
+                startBatteryAlertService();
+            }
+        } else {
+            Toast.makeText(this, "Allow BT Home notifications for low-battery reminders.", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -426,48 +453,6 @@ public final class MainActivity extends Activity {
         webView.evaluateJavascript(
                 "window.btMediaState && window.btMediaState(" + json + ")",
                 null);
-    }
-
-    private void checkBatteryThreshold(Intent battery) {
-        SharedPreferences preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-        if (level < 0 || scale <= 0) return;
-        int percent = Math.round((level * 100f) / scale);
-        int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-        int previous = preferences.getInt("lastBatteryLevel", -1);
-        int threshold = preferences.getInt("batteryThreshold", 20);
-        boolean enabled = preferences.getBoolean("batteryAlerts", false);
-        preferences.edit().putInt("lastBatteryLevel", percent).apply();
-
-        boolean discharging = status != BatteryManager.BATTERY_STATUS_CHARGING
-                && status != BatteryManager.BATTERY_STATUS_FULL;
-        if (enabled && discharging && previous > threshold && percent <= threshold) {
-            postBatteryNotification(percent, threshold);
-        }
-    }
-
-    private void postBatteryNotification(int percent, int threshold) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null || !manager.areNotificationsEnabled()) return;
-        Intent homeIntent = new Intent(this, MainActivity.class);
-        homeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                this, 4103, homeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(this, BATTERY_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("BT Care: battery at " + percent + "%")
-                .setContentText("You set a reminder at " + threshold + "%. Plug in or open battery settings.")
-                .setContentIntent(pendingIntent)
-                .setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_STATUS)
-                .build();
-        manager.notify(BATTERY_NOTIFICATION_ID, notification);
     }
 
     private void fetchWeatherForCity(String city) {
@@ -625,6 +610,7 @@ public final class MainActivity extends Activity {
                 item.put("label", label);
                 item.put("packageName", info.activityInfo.packageName);
                 item.put("component", component.flattenToString());
+                item.put("category", launcherCategoryFor(info.activityInfo.applicationInfo.category));
                 item.put("icon", iconAsDataUri(info));
                 array.put(item);
             } catch (Exception ignored) {
@@ -634,11 +620,26 @@ public final class MainActivity extends Activity {
         return array.toString();
     }
 
+    private String launcherCategoryFor(int category) {
+        switch (category) {
+            case ApplicationInfo.CATEGORY_GAME: return "games";
+            case ApplicationInfo.CATEGORY_PRODUCTIVITY: return "productivity";
+            case ApplicationInfo.CATEGORY_AUDIO:
+            case ApplicationInfo.CATEGORY_VIDEO:
+            case ApplicationInfo.CATEGORY_IMAGE: return "media";
+            case ApplicationInfo.CATEGORY_SOCIAL: return "social";
+            case ApplicationInfo.CATEGORY_NEWS: return "news";
+            case ApplicationInfo.CATEGORY_MAPS: return "maps";
+            default: return "";
+        }
+    }
+
     private String iconAsDataUri(ResolveInfo info) {
         try {
             Drawable drawable = info.loadIcon(getPackageManager());
             if (drawable == null) return "";
-            int size = 72;
+            // Preserve crisp detail on high-density screens; CSS scales this to the chosen dp size.
+            int size = 192;
             Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             drawable.setBounds(0, 0, size, size);
@@ -694,7 +695,7 @@ public final class MainActivity extends Activity {
     }
 
     private MediaController findMediaController() {
-        if (!hasNotificationListenerAccess()) return null;
+        if (!areMediaControlsEnabled() || !hasNotificationListenerAccess()) return null;
         try {
             MediaSessionManager manager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (manager == null) return null;
@@ -722,8 +723,11 @@ public final class MainActivity extends Activity {
     private String getActiveMediaJson() {
         JSONObject result = new JSONObject();
         try {
-            boolean allowed = hasNotificationListenerAccess();
+            boolean enabled = areMediaControlsEnabled();
+            result.put("enabled", enabled);
+            boolean allowed = enabled && hasNotificationListenerAccess();
             result.put("allowed", allowed);
+            if (!enabled) return result.toString();
             MediaController controller = findMediaController();
             if (controller == null) return result.toString();
             MediaMetadata metadata = controller.getMetadata();
@@ -744,6 +748,49 @@ public final class MainActivity extends Activity {
 
     private String safeJsonString(String value) {
         return value == null ? "" : value;
+    }
+
+    private void launchActiveMediaApp() {
+        MediaController controller = findMediaController();
+        if (controller == null) {
+            Toast.makeText(this, "Start playback in a music app first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = getPackageManager().getLaunchIntentForPackage(controller.getPackageName());
+        if (intent == null) {
+            Toast.makeText(this, "The active player does not expose a launch screen.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Could not open the active player.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void launchMusicApp() {
+        Intent intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
+        try {
+            // Launch the implicit intent directly; package-visibility filtering can make
+            // resolveActivity() return null even when Android can route the user to a player.
+            startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {
+            Toast.makeText(this, "No compatible music app is installed.", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Could not open a music app.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void launchDialer() {
+        Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException ignored) {
+            Toast.makeText(this, "No phone app is available.", Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, "Could not open the phone app.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private boolean controlActiveMedia(String action) {
@@ -770,7 +817,50 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean applySystemWallpaper(String wallpaperId) {
+        String assetPath;
+        switch (wallpaperId == null ? "" : wallpaperId) {
+            case "classic": assetPath = "wallpapers/graphite.jpg"; break;
+            case "chessboard": assetPath = "wallpapers/chessboard.jpg"; break;
+            case "metallurgy": assetPath = "wallpapers/metallurgy.jpg"; break;
+            default: return false;
+        }
+        try (InputStream stream = getAssets().open(assetPath)) {
+            WallpaperManager.getInstance(this).setStream(
+                    stream, null, true, WallpaperManager.FLAG_SYSTEM);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean areMediaControlsEnabled() {
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean("mediaControls", true);
+    }
+
+    private void setMediaControlsEnabledFromWeb(boolean enabled) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean("mediaControls", enabled).apply();
+        mainHandler.post(() -> {
+            if (enabled) registerMediaListener();
+            else unregisterMediaListener();
+            sendMediaStatusToPage();
+        });
+    }
+
     private void openSystemScreen(String key) {
+        if ("app-info".equals(key)) {
+            mainHandler.post(() -> {
+                try {
+                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                } catch (Exception ignored) {
+                    openSettingsAction(Settings.ACTION_SETTINGS);
+                }
+            });
+            return;
+        }
         if ("battery-sound".equals(key)) {
             mainHandler.post(() -> {
                 try {
@@ -827,15 +917,28 @@ public final class MainActivity extends Activity {
         try {
             int threshold = Integer.parseInt(value);
             threshold = Math.max(5, Math.min(50, threshold));
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt("batteryThreshold", threshold).apply();
+            SharedPreferences preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            preferences.edit().putInt("batteryThreshold", threshold).apply();
+            if (preferences.getBoolean("batteryAlerts", false)) {
+                mainHandler.post(this::startBatteryAlertService);
+            }
         } catch (NumberFormatException ignored) {
             // Ignore invalid values from the WebView.
         }
     }
 
     private void setBatteryAlertsFromWeb(boolean enabled) {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("batteryAlerts", enabled).apply();
-        if (enabled) requestBatteryNotificationPermission();
+        SharedPreferences preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        boolean wasEnabled = preferences.getBoolean("batteryAlerts", false);
+        preferences.edit().putBoolean("batteryAlerts", enabled).apply();
+        mainHandler.post(() -> {
+            if (enabled) {
+                if (!wasEnabled) requestBatteryNotificationPermission();
+                startBatteryAlertService();
+            } else {
+                stopService(new Intent(this, BatteryAlertService.class));
+            }
+        });
     }
 
     private final class LauncherBridge {
@@ -844,6 +947,12 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setTheme(String theme) { applySystemBarTheme("dark".equals(theme)); }
+
+        @JavascriptInterface
+        public boolean setWallpaper(String wallpaperId) { return applySystemWallpaper(wallpaperId); }
+
+        @JavascriptInterface
+        public void setMediaControlsEnabled(boolean enabled) { setMediaControlsEnabledFromWeb(enabled); }
 
         @JavascriptInterface
         public String getDeviceStatus() { return buildDeviceStatus().toString(); }
@@ -866,6 +975,15 @@ public final class MainActivity extends Activity {
             mainHandler.post(MainActivity.this::sendMediaStatusToPage);
             return sent;
         }
+
+        @JavascriptInterface
+        public void openActiveMediaApp() { mainHandler.post(MainActivity.this::launchActiveMediaApp); }
+
+        @JavascriptInterface
+        public void openMusicApp() { mainHandler.post(MainActivity.this::launchMusicApp); }
+
+        @JavascriptInterface
+        public void openDialer() { mainHandler.post(MainActivity.this::launchDialer); }
 
         @JavascriptInterface
         public void openSystemSettings(String key) { MainActivity.this.openSystemScreen(key); }

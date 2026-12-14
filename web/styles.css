@@ -99,6 +99,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .device-frame { position: relative; width: min(100%, 416px); height: min(810px, calc(100vh - 132px)); min-height: 680px; padding: 9px; border: 1px solid rgba(27, 39, 34, .4); border-radius: 43px; background: linear-gradient(135deg, #303c38, #101715 52%, #3d4943); box-shadow: var(--phone-shadow); }
 .device-frame::before { position: absolute; z-index: 5; top: 9px; left: 50%; width: 85px; height: 19px; content: ''; transform: translateX(-50%); border-radius: 0 0 14px 14px; background: #101513; }
 .device-screen { position: relative; isolation: isolate; width: 100%; height: 100%; min-height: 0; padding: 20px 18px 10px; overflow: hidden; border-radius: 35px; color: var(--ink); background: var(--screen); transition: background .25s, color .25s; }
+.device-screen.has-wallpaper { background-color: #101817; background-image: linear-gradient(180deg, rgba(9, 14, 14, .42), rgba(9, 14, 14, .08) 43%, rgba(9, 14, 14, .26)), var(--home-wallpaper); background-position: center; background-size: cover; }
+.device-screen.has-wallpaper .status-bar,
+.device-screen.has-wallpaper .greeting,
+.device-screen.has-wallpaper .big-clock,
+.device-screen.has-wallpaper .date-line,
+.device-screen.has-wallpaper .apps-heading,
+.device-screen.has-wallpaper .apps-count,
+.device-screen.has-wallpaper .page-label { color: #f5f7f4; text-shadow: 0 1px 9px rgba(0,0,0,.48); }
+.device-screen.has-wallpaper .app-tile .app-label { color: #f5f7f4; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
 .status-bar { display: flex; align-items: center; justify-content: space-between; height: 18px; padding: 0 4px; color: var(--muted); font-size: 10px; font-weight: 600; }
 .status-symbols { display: flex; align-items: center; gap: 7px; font-size: 10px; }
 .status-battery { position: relative; display: inline-block; width: 14px; height: 8px; border: 1px solid currentColor; border-radius: 2px; }
@@ -194,7 +203,7 @@ html[data-theme='dark'] .care-card.thermal-hot .care-status { color: #ffb29f; }
 .app-tile { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 4px 2px 3px; border: 1px solid transparent; border-radius: 13px; color: var(--ink); background: transparent; text-align: center; cursor: pointer; user-select: none; -webkit-user-select: none; transition: transform .18s, background .18s, border-color .18s, opacity .18s; }
 .app-tile:hover { background: color-mix(in srgb, var(--paper) 70%, transparent); }
 .app-tile:active { transform: scale(.96); }
-.app-tile .app-icon { width: 39px; height: 39px; display: grid; place-items: center; overflow: hidden; border-radius: 13px; color: var(--icon-ink, #2f6f80); background: var(--icon-bg, #e4eff3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.38); font: 700 18px var(--display-font); }
+.app-tile .app-icon { width: min(var(--app-icon-size, 48px), 100%); height: min(var(--app-icon-size, 48px), 100%); display: grid; place-items: center; overflow: hidden; border-radius: 15px; color: var(--icon-ink, #2f6f80); background: var(--icon-bg, #e4eff3); box-shadow: inset 0 0 0 1px rgba(255,255,255,.38); font: 700 18px var(--display-font); }
 .app-tile .app-icon img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
 .app-tile .app-label { display: block; width: 100%; overflow: hidden; color: var(--muted); font-size: 8px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
 .app-tile.is-folder .app-icon { display: grid; grid-template-columns: repeat(2, 13px); grid-template-rows: repeat(2, 13px); gap: 2px; align-content: center; justify-content: center; border: 3px solid color-mix(in srgb, var(--icon-bg) 75%, var(--paper)); }
@@ -225,6 +234,7 @@ html[data-theme='dark'] .care-card.thermal-hot .care-status { color: #ffb29f; }
 .icon-shelf { color: #536a61; background: #e4eee7; }
 .icon-settings { color: #6a73a7; background: #eceeff; }
 .dock-shortcut small { font-size: 7px; }
+.dock-shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .screen-bottom { display: flex; justify-content: center; padding: 8px 0 0; }
 .gesture-bar { width: 67px; height: 3px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 42%, transparent); }
 
@@ -245,7 +255,9 @@ body.native-runtime .device-screen { height: 100%; min-height: 0; padding: 9px 1
 body.native-runtime .island-pill { margin-top: 2px; }
 
 .shelf-panel { position: absolute; z-index: 8; top: 50%; right: 8px; width: min(80%, 275px); max-height: calc(100% - 35px); padding: 17px; overflow-y: auto; transform: translateY(-50%); border: 1px solid var(--stroke); border-radius: 23px; color: var(--ink); background: var(--paper); box-shadow: 0 24px 55px rgba(20, 30, 27, .22); animation: shelf-in .22s ease; }
+.shelf-panel.is-left { right: auto; left: 8px; animation-name: shelf-in-left; }
 @keyframes shelf-in { from { opacity: 0; transform: translate(13px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+@keyframes shelf-in-left { from { opacity: 0; transform: translate(-13px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
 .shelf-heading { display: flex; align-items: center; justify-content: space-between; }
 .shelf-heading h3 { margin: 2px 0 0; font: 700 19px var(--display-font); letter-spacing: -.05em; }
 .shelf-heading > button { width: 28px; height: 28px; border: 0; border-radius: 50%; color: var(--muted); background: var(--screen-alt); font-size: 18px; cursor: pointer; }
@@ -277,6 +289,17 @@ body.native-runtime .island-pill { margin-top: 2px; }
 .settings-nav button[aria-current='page'] { color: #fff; border-color: var(--accent-strong); background: var(--accent-strong); }
 .settings-section-title { margin: 0 0 8px; font: 700 13px var(--display-font); letter-spacing: -.035em; }
 .setting-card { margin-bottom: 7px; padding: 10px 11px; border: 1px solid var(--soft-stroke); border-radius: 13px; background: var(--paper); }
+.wallpaper-card > .setting-copy { margin-bottom: 10px; }
+.wallpaper-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.wallpaper-option { min-width: 0; padding: 4px; overflow: hidden; border: 1px solid var(--stroke); border-radius: 12px; color: var(--muted); background: var(--screen); text-align: left; cursor: pointer; transition: border-color .18s, transform .18s; }
+.wallpaper-option:hover { transform: translateY(-2px); }
+.wallpaper-option[aria-pressed='true'] { border-color: var(--accent-strong); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-strong) 28%, transparent); }
+.wallpaper-preview { display: block; width: 100%; height: 72px; border-radius: 8px; background-position: center; background-size: cover; }
+.wallpaper-classic { background-image: url('./wallpapers/graphite.jpg'); }
+.wallpaper-chess { background-image: url('./wallpapers/chessboard.jpg'); }
+.wallpaper-metallurgy { background-image: url('./wallpapers/metallurgy.jpg'); }
+.wallpaper-name { display: block; margin: 5px 1px 2px; overflow: hidden; font-size: 7px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.media-disabled-note { margin: 0; padding: 8px 4px; color: var(--muted); font-size: 9px; line-height: 1.45; }
 .care-suggestion { border-color: color-mix(in srgb, var(--mint-strong) 24%, var(--stroke)); background: color-mix(in srgb, var(--mint) 65%, var(--paper)); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 35px; }
 .setting-row + .setting-row { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--soft-stroke); }
@@ -377,8 +400,9 @@ body.native-runtime .island-pill { margin-top: 2px; }
   .device-screen { padding: max(18px, env(safe-area-inset-top)) 16px max(8px, env(safe-area-inset-bottom)); border-radius: 0; }
   .build-notes { padding: 0 12px; }
   .home-grid { gap: 3px 2px; }
-  .app-tile .app-icon { width: 37px; height: 37px; }
+  .app-tile .app-icon { width: min(var(--app-icon-size, 48px), 100%); height: min(var(--app-icon-size, 48px), 100%); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+html.motion-disabled *, html.motion-disabled *::before, html.motion-disabled *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

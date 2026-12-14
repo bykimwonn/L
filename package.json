@@ -5,6 +5,6 @@
   "description": "BT Home no-drawer launcher prototype and Android WebView shell",
   "scripts": {
     "dev": "node server.js",
-    "check": "node --check server.js && node --check web/app.js"
+    "check": "node --check server.js && node --check web/app.js && node scripts/check-assets.js"
   }
 }
